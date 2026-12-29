@@ -75,8 +75,8 @@
   --bg:#f5f6fb; --surface:#ffffff; --surface2:#f3f4fa; --line:#e7e9f3; --line2:#d9dcea;
   --text:#1f2238; --text2:#5d6280; --text3:#9297ae;
   --accent:#6f7ee6; --accent-ink:#ffffff; --accent-soft:#eceffd;
-  --gen:#7b8ae8; --heat:#e97a8a; --elec:#d9a72c; --water:#2fa9b5;
-  --gen-soft:#eff1fd; --heat-soft:#fdf0f2; --elec-soft:#fcf6e6; --water-soft:#e8f6f7;
+  --gen:#8796ea; --heat:#e07a95; --elec:#dcae3f; --water:#52b592;
+  --gen-soft:#eff1fd; --heat-soft:#fcedf1; --elec-soft:#fcf5e3; --water-soft:#e7f5ef;
   --up:#d6455d; --down:#3a6fd4; --up-soft:#fdecef; --down-soft:#eaf0fd;
   --hero:linear-gradient(135deg,#eef0ff 0%,#fbeff5 55%,#eaf7f7 100%);
   --shadow:0 1px 2px rgba(30,35,70,.04),0 10px 30px rgba(30,35,70,.06);
@@ -90,8 +90,8 @@
     --bg:#121320; --surface:#1b1d2d; --surface2:#222539; --line:#2c2f46; --line2:#3a3e5a;
     --text:#eceefa; --text2:#a8adc8; --text3:#727797;
     --accent:#8a97f2; --accent-ink:#141628; --accent-soft:#2a2e4d;
-    --gen:#7f8ef0; --heat:#e87587; --elec:#bf921f; --water:#2aa3b0;
-    --gen-soft:rgba(127,142,240,.13); --heat-soft:rgba(232,117,135,.13); --elec-soft:rgba(191,146,31,.14); --water-soft:rgba(42,163,176,.14);
+    --gen:#8391e8; --heat:#dc7590; --elec:#bb8f2a; --water:#4fae8d;
+    --gen-soft:rgba(131,145,232,.13); --heat-soft:rgba(220,117,144,.13); --elec-soft:rgba(187,143,42,.14); --water-soft:rgba(79,174,141,.14);
     --up:#ff8597; --down:#86a9ff; --up-soft:rgba(255,133,151,.12); --down-soft:rgba(134,169,255,.12);
     --hero:linear-gradient(135deg,#242849 0%,#2b2338 55%,#1c2f35 100%);
     --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.25);
@@ -201,6 +201,8 @@ input,select,textarea{font:inherit;color:inherit}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
 .legend i.ln{height:3px;width:16px;border-radius:2px}
+#legend i{border-radius:50%;width:11px;height:11px}
+#legend{gap:16px;margin:10px 0 8px}
 .chart{position:relative;width:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .chart svg{display:block;overflow:visible}
 .chart .grid{stroke:var(--line);stroke-width:1}

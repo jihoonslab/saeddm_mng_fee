@@ -8,7 +8,7 @@ const GROUPS = [
   {k:'water',n:'수도료',     icon:'💧'},
 ];
 const GN = Object.fromEntries(GROUPS.map(g=>[g.k,g]));
-const STACK = ['gen','elec','water','heat']; // bottom → top
+const STACK = ['water','gen','elec','heat']; // 막대 아래 → 위 (이웃 색끼리 구분이 잘 되는 순서)
 const LS = 'aptfee.v1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -238,27 +238,27 @@ function bindHover(svg, wrap, tip, pick, show, clear){
   svg.addEventListener('pointerleave', e => { if(e.pointerType==='mouse'){ tip.style.display='none'; clear(); lastI=-1; } });
 }
 function drawBars(year){
-  const wrap = $('#chart'), W = Math.max(280, wrap.clientWidth), H = W < 520 ? 250 : 310;
-  const M = {l:40, r:6, t:14, b:26}, pw = W-M.l-M.r, ph = H-M.t-M.b;
+  // 넓은 막대 + 항목마다 둥근 블록 + 블록 사이 간격, 축·격자 없이 깔끔하게 (값은 터치/마우스로 확인)
+  const wrap = $('#chart'), W = Math.max(280, wrap.clientWidth), small = W < 520, H = small ? 240 : 300;
+  const M = {l:4, r:4, t:10, b:28}, pw = W-M.l-M.r, ph = H-M.t-M.b;
   const totals = monthKeys().map(k => summary(k).total);
-  const maxV = Math.max(...totals, 1), step = niceStep(maxV, 4), top = Math.ceil(maxV/step)*step;
-  const Y = v => M.t + ph - v/top*ph, slot = pw/12, bw = Math.min(30, slot*.62), gap = 2;
+  const top = Math.max(...totals, 1) * 1.03;
+  const Y = v => M.t + ph - v/top*ph, slot = pw/12;
+  const bw = Math.max(12, Math.min(72, slot * .8)), gap = small ? 3 : 4, rad = small ? 5 : 8;
   let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="${year}년 월별 관리비 누적 막대 차트">`;
-  for(let v=0; v<=top+1; v+=step) s += `<line class="${v?'grid':'base'}" x1="${M.l}" x2="${W-M.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${M.l-6}" y="${Y(v)+4}" text-anchor="end">${man(v)}</text>`;
-  const sel = pk(cur||'0-0');
   for(let i=0;i<12;i++){
     const k = mk(year, i+1), cx = M.l + slot*i + slot/2, isCur = k===cur;
-    if(isCur) s += `<rect x="${cx-slot/2+1}" y="${M.t}" width="${slot-2}" height="${ph}" rx="8" fill="var(--accent-soft)" opacity=".7"/>`;
-    s += `<text class="ax ${isCur?'cur':''}" x="${cx}" y="${H-8}" text-anchor="middle">${i+1}${W<420?'':'월'}</text>`;
+    s += `<text class="ax ${isCur?'cur':''}" x="${cx}" y="${H-10}" text-anchor="middle">${i+1}${W<420?'':'월'}</text>`;
+    if(isCur) s += `<circle cx="${cx}" cy="${H-2}" r="2.5" fill="var(--accent)"/>`;
     const sm = summary(k); if(!sm) continue;
     const segs = STACK.map(g => [g, sm.g[g]]).filter(([,v]) => v > 0);
     let acc = 0; s += `<g class="bar" data-i="${i}">`;
     segs.forEach(([g,v], j) => {
       const yb = Y(acc), yt = Y(acc+v); acc += v;
-      const last = j === segs.length-1, h = Math.max(0, yb - yt - (j ? gap : 0));
-      const x = cx - bw/2;
-      s += last ? `<path class="seg" d="${rpath(x, yt, bw, h, 4)}" fill="var(--${g})"/>` : `<rect class="seg" x="${x}" y="${yt}" width="${bw}" height="${h}" fill="var(--${g})"/>`;
-      if(j && h > 0){} // gap handled by height
+      const first = j === 0, last = j === segs.length-1;
+      const y = yt + (last ? 0 : gap/2), h = (yb - yt) - (last ? 0 : gap/2) - (first ? 0 : gap/2);
+      if(h < 1) return;
+      s += `<rect class="seg" x="${(cx - bw/2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(rad, h/2, bw/2).toFixed(1)}" fill="var(--${g})"/>`;
     });
     s += `</g>`;
   }
@@ -280,7 +280,7 @@ function drawBars(year){
     },
     () => svg.querySelectorAll('.bar').forEach(b => b.classList.remove('dim'))
   );
-  $('#legend').innerHTML = STACK.slice().reverse().map(g => `<span><i style="background:var(--${g})"></i>${GN[g].n}</span>`).join('');
+  $('#legend').innerHTML = STACK.map(g => `<span><i style="background:var(--${g})"></i>${GN[g].n}</span>`).join('');
   const ks = monthKeys().filter(k => pk(k).y===year), sum = ks.reduce((a,k)=>a+summary(k).total,0);
   const hy = ks.length ? ks.reduce((a,k)=>{ const t=summary(k).total; return t>a.t?{k,t}:a; },{t:-1}) : null;
   $('#stats').innerHTML = ks.length ? `<span>${year}년 누계 <b>${fmt(sum)}원</b></span><span>월평균 <b>${fmt(sum/ks.length)}원</b> (${ks.length}개월)</span><span>최고 <b>${pk(hy.k).m}월 ${fmt(hy.t)}원</b></span>` : '';
