@@ -304,13 +304,20 @@ function drawLines(o){
   // 마우스/터치 시 세로 기준선과 속이 빈 원 표시. 세로축 숫자 없이, 값이 없는 0~15만 구간은 잘라서 그림.
   const wrap = o.wrap, W = Math.max(280, wrap.clientWidth), small = W < 520, H = small ? 270 : 330;
   const ys = years(), latestY = ys[ys.length-1];
-  const data = ys.map(y => ({y, v: Array.from({length:12}, (_,i) => { const s = summary(mk(y,i+1)); return s ? s.total : null; })}));
+  const G = o.group || 'all';
+  const data = ys.map(y => ({y, v: Array.from({length:12}, (_,i) => { const s = summary(mk(y,i+1)); return s ? (G==='all' ? s.total : s.g[G]) : null; })}));
   const flat = data.flatMap(d => d.v).filter(v => v != null);
   const mx = Math.max(...flat, 1), mn = Math.min(...flat, mx);
-  const step = 50000;
-  const CUT = 150000;                                  // 이 아래는 잘라서 표시
-  const lo = mn >= CUT + step*0.2 ? CUT : Math.max(0, Math.floor(mn*0.9/step)*step);
-  const hi = Math.ceil(mx*1.04/step)*step;
+  let step, lo;
+  if(G === 'all'){
+    step = 50000;
+    const CUT = 150000;                                // 이 아래는 잘라서 표시
+    lo = mn >= CUT + step*0.2 ? CUT : Math.max(0, Math.floor(mn*0.9/step)*step);
+  } else {                                             // 영역별: 값 범위에 맞춰 아래쪽을 잘라 변화가 잘 보이도록
+    step = niceStep(Math.max(mx - mn, mx*0.2), 4);
+    lo = Math.max(0, Math.floor(mn*0.85/step)*step);
+  }
+  const hi = Math.max(lo + step, Math.ceil(mx*1.04/step)*step);
   const BREAK = 0;
   const M = {l: small ? 8 : 12, r: small ? 8 : 12, t: 12, b: 28}, pw = W-M.l-M.r, ph = H-M.t-M.b-BREAK;
   const X = i => M.l + 6 + (pw-12)*i/11, Y = v => M.t + ph - (Math.max(v, lo)-lo)/(hi-lo)*ph;
@@ -344,7 +351,7 @@ function drawLines(o){
       const nw = rows[0], pv = data.find(e => e.y === nw.y-1);
       let badge = '';
       if(pv && pv.v[i]){ const p = (nw.v[i]-pv.v[i])/pv.v[i]*100, up = p > 0; badge = `<span class="tbadge ${up?'up':p<0?'down':''}" title="${nw.y}년 전년 동월 대비">${up?'↗':p<0?'↘':'→'} ${Math.abs(p).toFixed(1)}%</span>`; }
-      tip.innerHTML = `<div class="thead"><b>${i+1}월분</b>${badge}</div>` + rows.map(d => `<div class="r"><span><i style="background:${yearColor(d.y)}"></i>${d.y}년</span><em>${fmt(d.v[i])}원</em></div>`).join('');
+      tip.innerHTML = `<div class="thead"><b>${i+1}월분${G==='all' ? '' : ' ' + GN[G].n}</b>${badge}</div>` + rows.map(d => `<div class="r"><span><i style="background:${yearColor(d.y)}"></i>${d.y}년</span><em>${fmt(d.v[i])}원</em></div>`).join('');
       return true;
     },
     () => { xh.setAttribute('visibility', 'hidden'); svg.querySelectorAll('.ring.on').forEach(p => p.classList.remove('on')); },
@@ -355,9 +362,16 @@ function drawLines(o){
 }
 
 /* ---------- year compare (area) ---------- */
+let cmpG = 'all';   // 월별 비교 차트 탭: all | gen | heat | elec | water
+function renderCmpTabs(){
+  const tabs = [{k:'all', n:'전체'}, ...GROUPS];
+  $('#cmpTabs').innerHTML = tabs.map(t => `<button role="tab" data-g="${t.k}" aria-selected="${cmpG===t.k}" class="${cmpG===t.k?'on':''}">${t.n}</button>`).join('');
+  $('#cmpTabs').querySelectorAll('button').forEach(b => b.onclick = () => { cmpG = b.dataset.g; renderCmpTabs(); renderCompare(); });
+}
 function renderCompare(){
+  if(!$('#cmpTabs').children.length) renderCmpTabs();
   if(!monthKeys().length){ $('#cmpChart').innerHTML = '<p class="sub">등록된 내역이 없습니다.</p>'; $('#cmpLegend').innerHTML = ''; return; }
-  drawLines({wrap: $('#cmpChart'), legend: $('#cmpLegend')});
+  drawLines({wrap: $('#cmpChart'), legend: $('#cmpLegend'), group: cmpG});
 }
 
 /* ---------- 종합 분석 ----------

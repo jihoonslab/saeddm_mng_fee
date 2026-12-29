@@ -219,7 +219,8 @@ input,select,textarea{font:inherit;color:inherit}
 .chart .axbreak path{fill:none;stroke:var(--text3);stroke-width:1.4;stroke-linecap:round}
 .chart .ring{opacity:0;transition:opacity .12s}
 .chart .ring.on{opacity:1}
-.cmp-legend{justify-content:flex-start;margin:-2px 0 8px}
+.cmp-tabs{display:inline-flex;max-width:100%;margin:-2px 0 4px}
+.cmp-legend{justify-content:flex-start;margin:8px 0 8px}
 .cmp-legend i{border-radius:50%;width:11px;height:11px}
 .tip .thead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
 .tip .thead b{margin:0;font-size:13.5px}
