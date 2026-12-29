@@ -272,15 +272,12 @@ function drawBars(year){
       svg.querySelectorAll('.bar').forEach(b => b.classList.toggle('dim', Number(b.dataset.i)!==i));
       if(!sm) return false;
       const pm = summary(shift(k,-1)), ym = summary(shift(k,-12));
-      tip.innerHTML = `<b>${label(k)}분</b>` + GROUPS.map(G => `<div class="r"><span><i style="background:var(--${G.k})"></i>${G.n}</span><em>${fmt(sm.g[G.k])}</em></div>`).join('') +
-        `<div class="r t"><span>합계</span><span>${fmt(sm.total)}원</span></div>` +
-        `<div class="r"><span>전월 대비</span>${deltaHTML(sm.total, pm&&pm.total, true)}</div>` +
-        `<div class="r"><span>전년 동월</span>${deltaHTML(sm.total, ym&&ym.total, true)}</div>`;
+      tip.innerHTML = `<b>${label(k)}분</b>` + GROUPS.map(G => `<div class="r"><span><i style="background:var(--${G.k})"></i>${G.n}</span><em>${fmt(sm.g[G.k])}</em></div>`).join('');
       return true;
     },
     () => svg.querySelectorAll('.bar').forEach(b => b.classList.remove('dim'))
   );
-  $('#legend').innerHTML = STACK.map(g => `<span><i style="background:var(--${g})"></i>${GN[g].n}</span>`).join('');
+  $('#legend').innerHTML = GROUPS.map(G => `<span><i style="background:var(--${G.k})"></i>${G.n}</span>`).join('');
   const ks = monthKeys().filter(k => pk(k).y===year), sum = ks.reduce((a,k)=>a+summary(k).total,0);
   const hy = ks.length ? ks.reduce((a,k)=>{ const t=summary(k).total; return t>a.t?{k,t}:a; },{t:-1}) : null;
   $('#stats').innerHTML = ks.length ? `<span>${year}년 누계 <b>${fmt(sum)}원</b></span><span>월평균 <b>${fmt(sum/ks.length)}원</b> (${ks.length}개월)</span><span>최고 <b>${pk(hy.k).m}월 ${fmt(hy.t)}원</b></span>` : '';
