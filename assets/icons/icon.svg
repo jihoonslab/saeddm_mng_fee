@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f1d3f"/>
+      <stop offset=".55" stop-color="#1b3d96"/>
+      <stop offset="1" stop-color="#2f66e0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".75" cy=".7" r=".6">
+      <stop offset="0" stop-color="#5b92ff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#5b92ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="w1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2a5ad0"/><stop offset="1" stop-color="#3d78ee"/>
+    </linearGradient>
+    <linearGradient id="w2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3a72ea"/><stop offset="1" stop-color="#5a8ff6"/>
+    </linearGradient>
+    <linearGradient id="coin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd166"/><stop offset="1" stop-color="#f2a53a"/>
+    </linearGradient>
+    <linearGradient id="tower" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e8efff"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <!-- 물결 -->
+  <path d="M0,720 C210,640 390,790 620,715 C820,650 930,640 1024,655 V1024 H0 Z" fill="url(#w1)" opacity=".75"/>
+  <path d="M0,720 C210,640 390,790 620,715 C820,650 930,640 1024,655" fill="none" stroke="#d6e4ff" stroke-opacity=".55" stroke-width="6"/>
+  <path d="M0,850 C230,790 450,880 680,845 C860,818 960,800 1024,810 V1024 H0 Z" fill="url(#w2)" opacity=".7"/>
+  <path d="M0,850 C230,790 450,880 680,845 C860,818 960,800 1024,810" fill="none" stroke="#e8f0ff" stroke-opacity=".5" stroke-width="5"/>
+  <!-- 아파트 -->
+  <g>
+    <rect x="300" y="250" width="270" height="490" rx="30" fill="url(#tower)"/>
+    <rect x="570" y="395" width="160" height="345" rx="26" fill="#dbe6ff"/>
+    <g fill="#2c5bd3">
+      <rect x="340" y="300" width="50" height="44" rx="9"/><rect x="410" y="300" width="50" height="44" rx="9"/><rect x="480" y="300" width="50" height="44" rx="9"/>
+      <rect x="340" y="380" width="50" height="44" rx="9"/><rect x="410" y="380" width="50" height="44" rx="9"/><rect x="480" y="380" width="50" height="44" rx="9"/>
+      <rect x="340" y="460" width="50" height="44" rx="9"/><rect x="410" y="460" width="50" height="44" rx="9"/><rect x="480" y="460" width="50" height="44" rx="9"/>
+      <rect x="340" y="540" width="50" height="44" rx="9"/><rect x="410" y="540" width="50" height="44" rx="9"/><rect x="480" y="540" width="50" height="44" rx="9"/>
+      <rect x="402" y="640" width="66" height="100" rx="12"/>
+    </g>
+    <g fill="#2c5bd3" opacity=".75">
+      <rect x="600" y="440" width="40" height="38" rx="8"/><rect x="660" y="440" width="40" height="38" rx="8"/>
+      <rect x="600" y="510" width="40" height="38" rx="8"/><rect x="660" y="510" width="40" height="38" rx="8"/>
+      <rect x="600" y="580" width="40" height="38" rx="8"/><rect x="660" y="580" width="40" height="38" rx="8"/>
+    </g>
+  </g>
+  <!-- ₩ 동전 -->
+  <circle cx="705" cy="705" r="122" fill="url(#coin)" stroke="#ffffff" stroke-width="18"/>
+  <circle cx="705" cy="705" r="92" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="5"/>
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="648,650 672,762 705,672 738,762 762,650" stroke-width="20"/>
+    <line x1="636" y1="696" x2="774" y2="696" stroke-width="13"/>
+    <line x1="640" y1="726" x2="770" y2="726" stroke-width="13"/>
+  </g>
+</svg>

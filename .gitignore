@@ -5,6 +5,8 @@ receipts/
 *.png
 *.heic
 *.webp
+# 앱 아이콘은 포함
+!assets/icons/*.png
 관리비_백업_*.json
 backup*.json
 
