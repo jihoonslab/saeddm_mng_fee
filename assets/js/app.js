@@ -153,14 +153,14 @@ const HERO_BG = `<svg class="hero-bg" viewBox="0 0 1200 520" preserveAspectRatio
 </svg>`;
 function renderHero(){
   const el = $('#hero'), keys = monthKeys();
-  if(!keys.length){ el.innerHTML = HERO_BG + `<div class="hero-label">아파트 관리비 총액</div><div class="hero-total"><span class="num">0</span><span class="won">원</span></div><div class="hero-meta">오른쪽 위 ‘영수증 등록’으로 시작하세요.</div>`; return; }
+  if(!keys.length){ el.innerHTML = HERO_BG + `<div class="hero-label">관리비 합계</div><div class="hero-total"><span class="num">0</span><span class="won">원</span></div><div class="hero-meta">오른쪽 위 ‘영수증 등록’으로 시작하세요.</div>`; return; }
   const idx = keys.indexOf(cur), latest = keys[keys.length-1];
   const sm = summary(cur), pm = summary(shift(cur,-1)), ym = summary(shift(cur,-12));
   const {y,m} = pk(cur);
   const tiles = GROUPS.map(G => `<div class="htile"><div class="k"><i style="background:var(--${G.k})"></i>${G.n}</div><div class="v">${fmt(sm.g[G.k])}<small>원</small></div></div>`).join('');
   el.innerHTML = HERO_BG + `
     <div class="hero-top">
-      <span class="hero-label">아파트 관리비 총액</span>
+      <span class="hero-label">관리비 합계</span>
       <div class="mpill">
         <button class="nav" data-nav="-1" ${idx<=0?'disabled':''} aria-label="이전 달">‹</button>
         <span>${y}.${String(m).padStart(2,'0')}월분</span>
@@ -172,7 +172,6 @@ function renderHero(){
       <span>전월 대비 ${deltaHTML(sm.total, pm&&pm.total)}</span>
       <span>전년 대비 ${deltaHTML(sm.total, ym&&ym.total)}</span>
     </div>
-    <div class="hero-meta">${label(shift(cur,1))} 부과${cur===latest?' · 최근 등록':''}</div>
     <div class="htiles">${tiles}</div>
     <div class="hero-actions">
       ${S.months[cur].img ? '<button class="btn sm" id="heroImg">영수증 보기</button>' : ''}
