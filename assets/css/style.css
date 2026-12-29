@@ -158,10 +158,10 @@ input,select,textarea{font:inherit;color:inherit}
 .hero-meta{font-size:11.5px;color:var(--hink2);margin-top:4px}
 .htiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:18px}
 .htile{background:var(--htile);border-radius:16px;padding:12px 14px;box-shadow:inset 0 0 0 1px var(--hline);min-width:0}
-.htile .k{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--hink2);font-weight:600;white-space:nowrap}
+.htile .k{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--hink2);font-weight:600;white-space:nowrap}
 .htile .k i{width:8px;height:8px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.55)}
-.htile .v{font-size:19px;font-weight:800;letter-spacing:-.4px;margin-top:4px;white-space:nowrap}
-.htile .v small{font-size:12px;font-weight:600;color:var(--hink2);margin-left:1px}
+.htile .v{font-size:21px;font-weight:800;letter-spacing:-.4px;margin-top:6px;white-space:nowrap;text-align:right}
+.htile .v small{font-size:13px;font-weight:600;color:var(--hink2);margin-left:1px}
 @media (max-width:560px){ .htiles{grid-template-columns:repeat(2,minmax(0,1fr))} }
 /* 히어로 아래 등록·수정 버튼 줄 */
 .actbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:-4px 0 14px}
@@ -338,7 +338,8 @@ body:not(.view-only) [data-role="viewer"]{display:none!important}
   .hero{padding:18px 16px 14px;border-radius:22px}
   .hero-total .num{font-size:36px}
   .htile{padding:11px 12px}
-  .htile .v{font-size:17px}
+  .htile .k{font-size:13.5px}
+  .htile .v{font-size:19px}
   .hero-sub{font-size:13px;gap:4px 10px}
   .hero-sub .d small{font-size:12px}
   .card{padding:15px}
