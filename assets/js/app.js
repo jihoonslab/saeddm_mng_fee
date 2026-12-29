@@ -189,12 +189,11 @@ function years(){ return [...new Set(monthKeys().map(k=>pk(k).y))].sort((a,b)=>a
 function niceStep(range, n){ const raw = range/n, p = Math.pow(10, Math.floor(Math.log10(raw))), r = raw/p; return (r<=1?1:r<=2?2:r<=2.5?2.5:r<=5?5:10)*p; }
 function renderTabs(){
   const ys = years();
-  if(tab !== 'all' && !ys.includes(tab)) tab = ys[ys.length-1] || 'all';
-  $('#tabs').innerHTML = [`<button role="tab" data-t="all" class="${tab==='all'?'on':''}">전체</button>`]
-    .concat(ys.slice().reverse().map(y => `<button role="tab" data-t="${y}" class="${tab===y?'on':''}">${y}</button>`)).join('');
-  $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.t==='all' ? 'all' : Number(b.dataset.t); renderTabs(); renderChart(); });
+  if(!ys.includes(tab)) tab = ys[ys.length-1] || null;
+  $('#tabs').innerHTML = ys.slice().reverse().map(y => `<button role="tab" data-t="${y}" class="${tab===y?'on':''}">${y}</button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { tab = Number(b.dataset.t); renderTabs(); renderChart(); });
 }
-function renderChart(){ tab === 'all' ? drawLines() : drawBars(tab); }
+function renderChart(){ if(tab != null) drawBars(tab); else { $('#chart').innerHTML = '<p class="sub">등록된 내역이 없습니다.</p>'; $('#legend').innerHTML = ''; $('#stats').innerHTML = ''; } }
 function rpath(x, yt, w, h, r){
   r = Math.min(r, h, w/2); const yb = yt + h;
   return `M${x},${yb}V${yt+r}Q${x},${yt} ${x+r},${yt}H${x+w-r}Q${x+w},${yt} ${x+w},${yt+r}V${yb}Z`;
@@ -210,7 +209,8 @@ function bindHover(svg, wrap, tip, pick, show, clear){
   let lastI = -1;
   const move = e => {
     const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    const i = pick(x);
+    const sx = r.width ? svg.viewBox.baseVal.width / r.width : 1; // 화면 크기가 바뀌는 중에도 정확히 고르도록
+    const i = pick(x * sx);
     if(i == null){ if(e.pointerType==='mouse'){ tip.style.display='none'; clear(); lastI=-1; } return; }
     if(i !== lastI){ lastI = i; if(!show(i)){ tip.style.display='none'; return; } }
     if(tip.style.display !== 'none' || i===lastI) tipPos(tip, wrap, x, y);
@@ -225,7 +225,7 @@ function drawBars(year){
   const totals = monthKeys().map(k => summary(k).total);
   const maxV = Math.max(...totals, 1), step = niceStep(maxV, 4), top = Math.ceil(maxV/step)*step;
   const Y = v => M.t + ph - v/top*ph, slot = pw/12, bw = Math.min(30, slot*.62), gap = 2;
-  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${year}년 월별 관리비 누적 막대 차트">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="${year}년 월별 관리비 누적 막대 차트">`;
   for(let v=0; v<=top+1; v+=step) s += `<line class="${v?'grid':'base'}" x1="${M.l}" x2="${W-M.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${M.l-6}" y="${Y(v)+4}" text-anchor="end">${man(v)}</text>`;
   const sel = pk(cur||'0-0');
   for(let i=0;i<12;i++){
@@ -281,7 +281,7 @@ function drawLines(o){
   const X = i => M.l + 8 + (pw-16)*i/11, Y = v => M.t + ph - (v-lo)/(hi-lo)*ph;
   const latestY = ys[ys.length-1];
   const segs = d => { const out = []; let cur = null; d.v.forEach((v,i) => { if(v==null){ cur = null; return; } if(!cur){ cur = []; out.push(cur); } cur.push(i); }); return out; };
-  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="연도별 월 관리비 비교 차트">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="연도별 월 관리비 비교 차트">`;
   for(let v=lo; v<=hi+1; v+=step) s += `<line class="${v===lo?'base':'grid'}" x1="${M.l}" x2="${W-M.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${M.l-6}" y="${Y(v)+4}" text-anchor="end">${man(v)}</text>`;
   for(let i=0;i<12;i++) s += `<text class="ax" x="${X(i)}" y="${H-8}" text-anchor="middle">${i+1}${W<420?'':'월'}</text>`;
   if(o.area){
@@ -341,7 +341,8 @@ function drawLines(o){
     () => { xh.classList.remove('on'); svg.querySelectorAll('.pt').forEach(p => p.setAttribute('r', p.dataset.r)); }
   );
   if(o.pick) svg.addEventListener('click', e => {
-    const r = svg.getBoundingClientRect(), i = pickI(e.clientX - r.left), py = e.clientY - r.top;
+    const r = svg.getBoundingClientRect(), sx = r.width ? svg.viewBox.baseVal.width / r.width : 1, sy = r.height ? svg.viewBox.baseVal.height / r.height : 1;
+    const i = pickI((e.clientX - r.left) * sx), py = (e.clientY - r.top) * sy;
     if(i == null) return;
     const c = data.filter(d => d.v[i]!=null).sort((a,b) => Math.abs(Y(a.v[i])-py) - Math.abs(Y(b.v[i])-py))[0];
     if(c && Math.abs(Y(c.v[i]) - py) < 28){ setCur(mk(c.y, i+1)); window.scrollTo({top:0, behavior:'smooth'}); }
@@ -885,8 +886,13 @@ $('#importFile').onchange = async e => {
   } catch(err){ toast('불러오기 실패: ' + err.message); }
 };
 
+// 화면 회전·창 크기 변경 시 차트를 새 폭에 맞춰 다시 그림 (차트가 폭을 붙잡지 않도록 SVG는 100% 폭)
 let rT, lastW = 0;
-window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { const w = $('#chart').clientWidth; if(w !== lastW){ lastW = w; renderChart(); renderCompare(); } }, 120); });
+const chartWidths = () => $('#chart').clientWidth + 'x' + $('#cmpChart').clientWidth;
+function onResize(){ clearTimeout(rT); rT = setTimeout(() => { const w = chartWidths(); if(w !== lastW){ lastW = w; renderChart(); renderCompare(); } }, 120); }
+if(window.ResizeObserver){ const ro = new ResizeObserver(onResize); ro.observe($('#chart')); ro.observe($('#cmpChart')); }
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
 
 /* ---------- 역할: 편집자 / 보기 전용 ----------
  * 편집자: 이 브라우저에 편집 키(GitHub 토큰)가 연결된 경우. 실제 권한은 sync.js가 GitHub에서 확인하고,
@@ -914,4 +920,4 @@ async function loadPublic(){
   } catch(e){}
 }
 loadPublic();
-lastW = $('#chart').clientWidth;
+lastW = chartWidths();
