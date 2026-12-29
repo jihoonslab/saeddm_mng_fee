@@ -1237,8 +1237,8 @@ function isStandalone(){
   document.body.appendChild(el);
   const txt = el.querySelector('.ptr-t'), path = el.querySelector('path');
   const page = document.querySelector('.app');            // 손가락을 따라 함께 내려오는 화면
-  const TH = 80, MAX = 130, IND = 64;                     // IND: 표시 영역 높이
-  let y0 = null, dist = 0, busy = false;
+  const TH = 80, MAX = 140, IND = 64;                     // IND: 표시 영역 높이
+  let y0 = null, dist = 0, busy = false, wasReady = false;
   const top = () => (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0) <= 0;
   const blocked = () => busy || document.querySelector('.ov.open, .viewer.open, .menu.open');
   const show = d => {
@@ -1253,14 +1253,17 @@ function isStandalone(){
   const reset = () => { anim(true); dist = 0; show(0); setTimeout(() => anim(false), 260); };
   const opt = {passive: false, capture: true};
   document.addEventListener('touchstart', e => {
-    y0 = (blocked() || !top() || e.touches.length !== 1) ? null : e.touches[0].clientY; dist = 0;
+    y0 = (blocked() || !top() || e.touches.length !== 1) ? null : e.touches[0].clientY; dist = 0; wasReady = false;
   }, {passive: true, capture: true});
   document.addEventListener('touchmove', e => {
     if(y0 == null) return;
     const dy = e.touches[0].clientY - y0;
     if(dy <= 0){ if(dist) reset(); return; }
     if(!top() && dist === 0){ y0 = null; return; }
-    dist = Math.min(MAX, dy < 120 ? dy * 0.6 : 72 + (dy - 120) * 0.3);   // 당길수록 무거워지는 느낌
+    // 고무줄처럼 당길수록 점점 강하게 버팀 (손가락 약 200px 당겨야 기준 도달)
+    dist = MAX * (1 - Math.exp(-dy / 240));
+    if(!wasReady && dist >= TH && navigator.vibrate) navigator.vibrate(8);   // 기준을 넘는 순간 짧은 진동(안드로이드)
+    wasReady = dist >= TH;
     if(e.cancelable) e.preventDefault();   // 화면 전체가 출렁이지 않도록
     show(dist);
   }, opt);
