@@ -392,7 +392,7 @@ function computeAnalysis(L){
     season: {heatShare, winter: avgOf(wk), summer: avgOf(sk), peakP: elecPeak(y-1, 12), peakY: elecPeak(y, m)},
   };
 }
-function analysisHTML(a){
+function analysisHTML(a, ai){
   const won = v => fmt(v) + '원';
   const signed = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v)) + '원';
   const pct = (x, b) => b ? (x - b) / Math.abs(b) * 100 : null;
@@ -415,6 +415,7 @@ function analysisHTML(a){
       ${kpi('가장 많이 낸 달', `${pk(a.hi.k).m}월 ${won(a.hi.t)}`, `가장 적은 달 ${pk(a.lo.k).m}월 ${won(a.lo.t)}`)}
       ${est ? kpi(`${y}년 연간 예상`, `약 ${won(est)}`, `${y-1}년 ${won(F.total)}`) : kpi(`${y}년 연간`, won(A.total), `${y-1}년 ${won(F.total)}`)}
     </div>
+${ai ? aiHTML(ai) : `
     <div class="asec">
       <h4>한눈에 보기</h4>
       <ul class="anote">
@@ -423,6 +424,7 @@ function analysisHTML(a){
         ${est ? `<li>남은 ${12 - m}개월이 올해 증감률(${pctTxt(pT)})대로 움직이면 ${y}년 연간 관리비는 <b>약 ${won(est)}</b>으로, ${y-1}년(${won(F.total)})보다 약 ${won(Math.abs(Math.round((est - F.total) / 1000) * 1000))} ${est >= F.total ? '많을' : '적을'} 것으로 예상됩니다.</li>` : ''}
       </ul>
     </div>
+`}
     <div class="asec">
       <h4>영역별 변화 <span class="sub">(1~${m}월 누계, 전년 대비)</span></h4>
       <div class="agroups">${groups.map(g => `
@@ -438,6 +440,7 @@ function analysisHTML(a){
       <div><h4>많이 늘어난 항목</h4><ul class="alist">${a.incr.map(itemLine).join('') || '<li><span>없음</span></li>'}</ul></div>
       <div><h4>줄어든 항목</h4><ul class="alist">${a.decr.map(itemLine).join('') || '<li><span>없음</span></li>'}</ul></div>
     </div>
+${ai ? '' : `
     <div class="asec">
       <h4>${m}월분 살펴보기</h4>
       <ul class="anote">
@@ -445,6 +448,17 @@ function analysisHTML(a){
         ${se.heatShare != null && se.winter != null && se.summer != null ? `<li>난방비는 계절 영향이 큽니다. ${y-1}년 난방비의 <b>${se.heatShare}%</b>가 겨울철(12~3월)에 몰렸고, 겨울철 월평균 관리비는 ${won(se.winter)}으로 여름철(6~9월) ${won(se.summer)}보다 약 ${won(Math.round((se.winter - se.summer) / 1000) * 1000)} 많았습니다.${m >= 11 || m <= 2 ? ' 12~3월분은 관리비가 크게 오를 수 있습니다.' : ''}</li>` : ''}
         ${se.peakP && se.peakY ? `<li>전기료는 여름철 냉방으로 ${y-1}년 ${se.peakP.i}월분(${won(se.peakP.v)})에 가장 높았고, ${y}년은 ${se.peakY.i}월분(${won(se.peakY.v)})이 가장 높았습니다.</li>` : ''}
       </ul>
+    </div>
+    `}`;
+}
+function aiHTML(ai){
+  const sec = (title, cls, arr) => arr && arr.length ? `<div class="aisec ${cls}"><h4>${title}</h4><ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+  return `<div class="asec aibox">
+      <div class="aisum"><span class="aibadge">✨ Gemini 분석</span><p>${esc(ai.summary)}</p></div>
+      ${sec('주요 변화와 원인', 'c1', ai.causes)}
+      ${sec('전망', 'c2', ai.outlook)}
+      ${sec('절약 제안', 'c3', ai.tips)}
+      ${sec('관리사무소 확인 사항', 'c4', ai.checks)}
     </div>`;
 }
 function renderAnalysis(){
@@ -456,19 +470,24 @@ function renderAnalysis(){
   const hist = Object.keys(S.analyses || {}).filter(x => S.months[x]).sort().reverse();
   const when = t => { const d = new Date(t); return `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`; };
   const {y, m} = pk(k);
-  const sub = saved ? `${y}년 ${m}월분 등록 시 분석 · ${when(saved.at)} 저장` : a ? `${y}년 1~${m}월분 기준 · 즉석 계산 (저장 안 됨)` : '';
+  const ai = saved && saved.ai ? saved.ai : null, st = aiAnaState[k] || {};
+  const sub = ai ? `${y}년 1~${m}월분 기준 · Gemini(${esc(ai.model || '')}) 작성 · ${when(ai.at)}` : saved ? `${y}년 1~${m}월분 기준 · ${when(saved.at)} 저장 · AI 분석 없음` : a ? `${y}년 1~${m}월분 기준 · 즉석 계산 (저장 안 됨)` : '';
+  const aiNote = st.busy ? '<div class="ainote busy"><span class="spin"></span>Gemini가 종합 분석을 작성하고 있습니다… (10초 내외)</div>'
+    : st.error ? `<div class="ainote err">${esc(st.error)}</div>`
+    : a && !ai && !VIEW ? '<div class="ainote">아직 Gemini 분석이 없습니다. 아래 수치는 앱이 계산한 내용입니다. ‘AI로 분석’을 누르면 요약·원인·전망·제안을 작성합니다.</div>' : '';
   const histHTML = hist.length ? `<div class="ahist"><span class="sub">저장된 분석</span>${hist.map(x => `<button class="achip ${x === k ? 'on' : ''}" data-ak="${x}">${String(pk(x).y).slice(2)}.${pk(x).m}월</button>`).join('')}</div>` : '';
   el.innerHTML = `
     <div class="card-head"><h3>종합 분석</h3>
-      <div class="ahead"><span class="sub">${sub}</span>${a && !VIEW ? `<button class="btn sm" id="anaSave">${saved ? '다시 분석' : '분석 저장'}</button>` : ''}</div>
+      <div class="ahead"><span class="sub">${sub}</span>${a && !VIEW ? `<button class="btn sm primary" id="anaSave" ${st.busy ? 'disabled' : ''}>${st.busy ? '분석 중…' : ai ? '✨ AI로 다시 분석' : '✨ AI로 분석'}</button>` : ''}</div>
     </div>
     ${histHTML}
-    ${a ? analysisHTML(a) : `<p class="sub">${label(k)}분은 전년 같은 달 자료가 없어 분석할 수 없습니다.</p>`}`;
+    ${aiNote}
+    ${a ? analysisHTML(a, ai) : `<p class="sub">${label(k)}분은 전년 같은 달 자료가 없어 분석할 수 없습니다.</p>`}`;
   el.querySelectorAll('[data-ak]').forEach(b => b.onclick = () => setCur(b.dataset.ak));
   const sb = $('#anaSave');
   if(sb) sb.onclick = () => {
-    if(saved && !confirm(`${label(k)}분 분석을 현재 데이터로 다시 계산해 저장할까요? (기존 분석은 바뀝니다)`)) return;
-    if(saveAnalysis(k)){ save(); renderAnalysis(); toast(`${label(k)}분 종합 분석을 저장했습니다`); }
+    if(ai && !confirm(`${label(k)}분 종합 분석을 현재 데이터로 다시 계산하고 Gemini로 새로 작성할까요? (기존 분석은 바뀝니다)`)) return;
+    runAIAnalysis(k, {manual: true, recompute: true});
   };
 }
 function saveAnalysis(k){
@@ -676,8 +695,12 @@ async function saveEditor(){
   const receipt = parseNum($('#edReceipt').value);
   const imgv = img ? (ED.imgChanged ? stamp() : (prevImgv || stamp())) : undefined;
   S.months[key] = {vals, img: !!img, updated: stamp(), ...(imgv ? {imgv} : {}), ...(receipt ? {receipt} : {})};
-  const analysed = saveAnalysis(key);   // 등록할 때마다 그 달 기준 종합 분석을 함께 저장
-  if(save()){ closeEditor(); setCur(key); toast(`${label(key)}분 관리비를 저장했습니다${analysed ? ' · 종합 분석도 저장했습니다' : ''}`); }
+  const analysed = saveAnalysis(key);   // 등록할 때마다 그 달 기준 수치 분석을 저장하고
+  if(save()){
+    closeEditor(); setCur(key);
+    toast(`${label(key)}분 관리비를 저장했습니다${analysed ? ' · 종합 분석을 작성합니다' : ''}`);
+    if(analysed) runAIAnalysis(key);    // 이어서 Gemini가 종합 분석을 작성
+  }
 }
 
 /* ---------- Gemini AI recognition ---------- */
@@ -905,6 +928,106 @@ $('#aiClear').onclick = () => {
   else toast('API 키를 삭제했습니다');
 };
 $('#edAI').onclick = runAI;
+
+/* ---------- Gemini 종합 분석 ----------
+ * 숫자는 앱이 계산(computeAnalysis)하고, Gemini(Flash)는 그 수치를 근거로 요약·원인·전망·제안·확인사항을 작성합니다.
+ * 결과는 S.analyses[월].ai 에 저장되어 동기화·공개 보기에도 함께 표시됩니다(보는 사람은 키가 필요 없음). */
+const AI_ANALYSIS_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    summary: {type: 'STRING', description: '2~3문장 요약'},
+    causes: {type: 'ARRAY', items: {type: 'STRING'}, description: '주요 변화와 원인 3~5개'},
+    outlook: {type: 'ARRAY', items: {type: 'STRING'}, description: '다음 달·계절 전망 2~3개'},
+    tips: {type: 'ARRAY', items: {type: 'STRING'}, description: '가정에서 실천할 절약 제안 2~4개'},
+    checks: {type: 'ARRAY', items: {type: 'STRING'}, description: '관리사무소에 확인해 볼 항목 1~3개'},
+  },
+  required: ['summary', 'causes', 'outlook', 'tips', 'checks'],
+};
+const aiAnaState = {};   // 월 → {busy, error}
+function analysisFacts(a){
+  // Gemini에 보낼 근거 자료 (금액만, 영수증 이미지·주소 없음)
+  const {y, m} = a, L = a.basis, gk = ['gen','heat','elec','water'];
+  const gName = k => GN[k].n;
+  const row = k => { const s = summary(k); return s ? {월: label(k), 합계: s.total, ...Object.fromEntries(gk.map(g => [gName(g), s.g[g]]))} : null; };
+  const recent = []; for(let i = 23; i >= 0; i--){ const r = row(shift(L, -i)); if(r) recent.push(r); }
+  const itemYTD = (yy) => { const o = {}; for(let i = 1; i <= m; i++){ const mo = S.months[mk(yy, i)]; if(mo) for(const [n, v] of Object.entries(mo.vals)) if(!/^기타조정/.test(n)) o[n] = (o[n] || 0) + v; } return o; };
+  const ia = itemYTD(y), ib = itemYTD(y-1);
+  const itemChanges = [...new Set([...Object.keys(ia), ...Object.keys(ib)])].map(n => ({항목: n, 영역: gName(groupOf(n)), 올해누계: ia[n] || 0, 전년누계: ib[n] || 0, 증감: (ia[n] || 0) - (ib[n] || 0)}))
+    .filter(x => x.증감 !== 0).sort((p, q) => Math.abs(q.증감) - Math.abs(p.증감)).slice(0, 12);
+  const cv = S.months[L].vals, pv = (S.months[shift(L, -12)] || {vals:{}}).vals;
+  const monthChanges = [...new Set([...Object.keys(cv), ...Object.keys(pv)])].filter(n => !/^기타조정/.test(n)).map(n => ({항목: n, 이번달: cv[n] || 0, 전년같은달: pv[n] || 0, 증감: (cv[n] || 0) - (pv[n] || 0)}))
+    .filter(x => x.증감 !== 0).sort((p, q) => Math.abs(q.증감) - Math.abs(p.증감)).slice(0, 8);
+  const pct = (x, b) => b ? Math.round((x - b) / Math.abs(b) * 1000) / 10 : null;
+  return {
+    기준: `${y}년 ${m}월분까지`,
+    누계: {기간: `1~${m}월`, 올해: a.A.total, 전년: a.B.total, 증감: a.A.total - a.B.total, 증감률퍼센트: pct(a.A.total, a.B.total), 재작년: a.C.n === m ? a.C.total : null},
+    월평균: {올해: Math.round(a.A.total / a.A.n), 전년: a.B.n ? Math.round(a.B.total / a.B.n) : null},
+    최고월: {월: label(a.hi.k), 금액: a.hi.t}, 최저월: {월: label(a.lo.k), 금액: a.lo.t},
+    연간: a.est ? {올해예상: a.est, 전년실적: a.F.total, 예상방법: '남은 달에 올해 누계 증감률을 적용한 단순 추정'} : {올해실적: a.A.total, 전년실적: a.F.total},
+    영역별누계: gk.map(g => ({영역: gName(g), 올해: a.A[g], 전년: a.B[g], 증감: a.A[g] - a.B[g], 증감률퍼센트: pct(a.A[g], a.B[g])})),
+    항목별누계변화_큰순: itemChanges,
+    이번달: {월: label(L), 합계: a.recent.t, 전월: a.recent.p, 전년같은달: a.recent.yoy, 항목변화_전년같은달대비: monthChanges},
+    계절: {전년난방비중_12_3월_퍼센트: a.season.heatShare, 전년겨울월평균: a.season.winter, 전년여름월평균: a.season.summer,
+           전기료최고월_전년: a.season.peakP ? {월: `${a.season.peakP.i}월`, 금액: a.season.peakP.v} : null,
+           전기료최고월_올해: a.season.peakY ? {월: `${a.season.peakY.i}월`, 금액: a.season.peakY.v} : null},
+    최근24개월_영역별: recent,
+  };
+}
+async function geminiAnalyze(a, c){
+  const model = (c.model || DEFAULT_MODEL).replace(/^models\//, '');
+  const prompt = `당신은 아파트 관리비를 분석해 주는 가계 재무 도우미입니다. 아래 JSON은 앱이 정확히 계산한 우리 집 관리비 수치입니다(단위: 원).
+작성 규칙:
+- 숫자는 반드시 JSON에 있는 값만 그대로 인용하고, 새로 더하거나 비율을 계산하지 마세요. 금액은 "123,456원", 비율은 "+8.1%" 형식.
+- 쉬운 한국어 존댓말, 문장은 짧게(한 항목 1~2문장).
+- summary: ${a.y}년 ${a.m}월분까지의 핵심을 2~3문장으로.
+- causes: 전년 대비 주요 변화와 원인 3~5개. 영역·항목과 금액 근거를 함께.
+- outlook: 다음 달과 다가오는 계절의 전망 2~3개. 전년 패턴을 근거로 하고 단정하지 말 것("~할 수 있습니다").
+- tips: 데이터와 연결된, 가정에서 실천할 수 있는 절약 제안 2~4개.
+- checks: 급증·신규·이례적인 항목 중 관리사무소에 확인해 볼 만한 것 1~3개와 이유.
+- 근거가 없는 내용은 쓰지 마세요.
+
+데이터:
+${JSON.stringify(analysisFacts(a))}`;
+  const body = {contents: [{role: 'user', parts: [{text: prompt}]}],
+    generationConfig: {temperature: 0.4, responseMimeType: 'application/json', responseSchema: AI_ANALYSIS_SCHEMA}};
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 120000);
+  try {
+    const j = await geminiFetch(`models/${encodeURIComponent(model)}:generateContent`, c.key, body, ctl.signal);
+    const cand = j.candidates && j.candidates[0];
+    const text = cand && cand.content ? (cand.content.parts || []).map(p => p.text || '').join('') : '';
+    if(!text) throw new Error('AI 분석 결과가 비어 있습니다');
+    let o; try { o = JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')); } catch(e){ throw new Error('AI 분석 결과를 해석하지 못했습니다'); }
+    const clean = v => (Array.isArray(v) ? v : []).map(x => String(x).trim()).filter(Boolean).slice(0, 6);
+    if(!o || !String(o.summary || '').trim()) throw new Error('AI 분석 결과가 비어 있습니다');
+    return {summary: String(o.summary).trim(), causes: clean(o.causes), outlook: clean(o.outlook), tips: clean(o.tips), checks: clean(o.checks), model};
+  } finally { clearTimeout(to); }
+}
+// 기준 월의 AI 분석 실행 (저장 시 자동, 또는 편집자 버튼)
+async function runAIAnalysis(k, opts = {}){
+  if(VIEW) return;
+  const c = aiCfg();
+  if(!c.key){ if(opts.manual) openAISettings(); else { aiAnaState[k] = {error: 'Gemini 키가 없어 AI 분석을 하지 못했습니다. 메뉴 › AI 인식 설정에서 키를 넣고 ‘AI로 다시 분석’을 누르세요.'}; renderAnalysis(); } return; }
+  if(aiAnaState[k] && aiAnaState[k].busy) return;
+  // 수치는 새로 계산하되, 기존 분석은 Gemini가 성공한 뒤에만 교체 (실패해도 이전 분석 유지)
+  const prev = S.analyses && S.analyses[k];
+  const d = opts.recompute || !prev ? computeAnalysis(k) : prev.d;
+  if(!d){ toast(`${label(k)}분은 전년 같은 달 자료가 없어 분석할 수 없습니다`); return; }
+  if(!prev){ S.analyses = S.analyses || {}; S.analyses[k] = {at: Date.now(), d}; save(); }
+  aiAnaState[k] = {busy: true}; renderAnalysis();
+  try {
+    const ai = await geminiAnalyze(d, c);
+    const now = Date.now();
+    // at을 갱신해야 다른 기기의 이전 분석보다 우선함
+    S.analyses = S.analyses || {};
+    S.analyses[k] = {at: now, d, ai: {...ai, at: now}};
+    aiAnaState[k] = {};
+    save(); renderAnalysis();
+    toast(`${label(k)}분 AI 종합 분석을 저장했습니다`);
+  } catch(e){
+    aiAnaState[k] = {error: 'AI 분석 실패: ' + e.message};
+    renderAnalysis();
+  }
+}
 
 /* ---------- viewer ---------- */
 function openViewer(src){ const v = $('#viewer'); $('#viewerImg').src = src; v.classList.remove('zoom'); v.classList.add('open'); }
