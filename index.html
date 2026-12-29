@@ -9,7 +9,7 @@
 <title>우리집 관리비</title>
 <meta name="description" content="아파트 월별 관리비 기록·비교 미니앱">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect width=%2224%22 height=%2224%22 rx=%226%22 fill=%22%236f7ee6%22/%3E%3Cpath d=%22M5 19V9l7-5 7 5v10H5z%22 fill=%22white%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/css/style.css?v=20261229b">
+<link rel="stylesheet" href="assets/css/style.css?v=20261229c">
 </head>
 <body>
 <div class="app">
@@ -25,14 +25,15 @@
     <div class="menu-wrap">
       <button class="btn icon-btn" id="btnMenu" aria-label="메뉴">⋯</button>
       <div class="menu" id="menu">
-        <button data-act="ai">AI 인식 설정 (Gemini)</button>
-        <button data-act="sync">기기 간 동기화 설정 (GitHub)</button>
-        <button data-act="syncnow">지금 동기화</button>
-        <hr>
-        <button data-act="export">데이터 백업 (JSON 저장)</button>
-        <button data-act="import">백업 불러오기</button>
-        <hr>
-        <button data-act="reset" style="color:var(--up)">초기 데이터로 되돌리기</button>
+        <button data-act="connect" data-role="viewer">🔑 편집 권한 연결</button>
+        <button data-act="ai" data-role="editor">AI 인식 설정 (Gemini)</button>
+        <button data-act="sync" data-role="editor">편집 권한·동기화 설정</button>
+        <button data-act="syncnow" data-role="editor">지금 동기화</button>
+        <hr data-role="editor">
+        <button data-act="export" data-role="editor">데이터 백업 (JSON 저장)</button>
+        <button data-act="import" data-role="editor">백업 불러오기</button>
+        <hr data-role="editor">
+        <button data-act="reset" data-role="editor" style="color:var(--up)">초기 데이터로 되돌리기</button>
       </div>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
@@ -140,7 +141,7 @@
       <div class="panel">
         <h4>Gemini API 키</h4>
         <div class="field"><input class="inp" id="aiKey" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false" style="flex:1;min-width:200px"><button class="btn sm" id="aiKeyShow">보기</button></div>
-        <p class="hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>에서 무료로 발급받을 수 있습니다. 키는 이 브라우저에만 저장되고, 영수증을 인식할 때 Google에만 전송됩니다.</p>
+        <p class="hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>에서 무료로 발급받을 수 있습니다. 저장하면 비공개 데이터 저장소를 통해 <b>편집 권한이 있는 모든 기기에 자동 적용</b>되며, 영수증을 인식할 때 Google에만 전송됩니다.</p>
       </div>
       <div class="panel">
         <h4>모델</h4>
@@ -158,38 +159,43 @@
 
 <div class="ov" id="syncSet" role="dialog" aria-modal="true" aria-labelledby="syTitle">
   <div class="sheet" style="max-width:560px">
-    <div class="sheet-h"><h3 id="syTitle">기기 간 동기화 · GitHub</h3><button class="btn ghost icon-btn" data-close-sync aria-label="닫기">✕</button></div>
+    <div class="sheet-h"><h3 id="syTitle">편집 권한 연결</h3><button class="btn ghost icon-btn" data-close-sync aria-label="닫기">✕</button></div>
     <div class="sheet-b" style="grid-template-columns:1fr">
       <div class="panel">
-        <h4>데이터 저장소 (비공개)</h4>
-        <input class="inp" id="syRepo" placeholder="계정/저장소이름" autocomplete="off" spellcheck="false" style="width:100%">
-        <p class="hint">관리비 기록과 영수증 이미지가 이 저장소에 저장됩니다. 반드시 <b>비공개(private)</b> 저장소를 사용하세요.</p>
-      </div>
-      <div class="panel">
-        <h4>GitHub 토큰</h4>
+        <h4>편집 키 (GitHub 토큰)</h4>
         <div class="field"><input class="inp" id="syToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false" style="flex:1;min-width:200px"><button class="btn sm" id="syTokenShow">보기</button></div>
-        <p class="hint"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub › Fine-grained token 만들기</a>에서 <b>Repository access</b>는 위 데이터 저장소 하나만, <b>Permissions › Contents</b>는 <b>Read and write</b>로 설정하세요. 토큰은 이 브라우저에만 저장됩니다.</p>
+        <p class="hint">관리자에게 받은 편집 키를 붙여넣으세요. 연결하면 영수증 등록·수정·삭제와 AI 인식을 쓸 수 있고, AI 인식 키는 자동으로 설정됩니다. 키는 이 브라우저에만 저장됩니다.</p>
         <p class="hint" id="syMsg"></p>
       </div>
-      <div class="panel">
-        <h4>공개 보기 (링크로 보는 사람)</h4>
+      <details class="panel" id="syAdv">
+        <summary style="cursor:pointer;font-weight:700;font-size:13.5px">고급 설정 · 저장소</summary>
+        <h4 style="margin-top:12px">데이터 저장소 (비공개)</h4>
+        <input class="inp" id="syRepo" placeholder="계정/저장소이름" autocomplete="off" spellcheck="false" style="width:100%">
+        <p class="hint">관리비 기록, 영수증 이미지, AI 인식 키가 저장됩니다. 반드시 <b>비공개(private)</b> 저장소를 사용하세요.</p>
+        <h4 style="margin-top:12px">공개 보기 (링크로 보는 사람)</h4>
         <label class="chk"><input type="checkbox" id="syPubOn" checked> 최신 관리비 금액을 링크로 볼 수 있게 공개 (영수증 이미지 제외)</label>
         <input class="inp" id="syPub" placeholder="계정/앱저장소이름" autocomplete="off" spellcheck="false" style="width:100%;margin-top:8px">
-        <p class="hint">저장할 때마다 이 앱 저장소에 <code>data/latest.json</code>으로 올라가고, 1~2분 뒤 링크에 반영됩니다. 토큰에 이 저장소의 <b>Contents: Read and write</b> 권한도 필요합니다.</p>
-      </div>
-      <div class="panel">
-        <p class="hint" style="margin:0">폰과 PC에 같은 저장소·토큰을 한 번씩 입력하면, 저장할 때마다 자동으로 맞춰집니다. 같은 달을 두 기기에서 고치면 나중에 저장한 쪽이 반영됩니다.</p>
-      </div>
+        <p class="hint">저장할 때마다 앱 저장소의 <code>data/latest.json</code>으로 올라가고 1~2분 뒤 링크에 반영됩니다.</p>
+      </details>
+      <details class="panel">
+        <summary style="cursor:pointer;font-weight:700;font-size:13.5px">관리자용 · 편집 키 발급과 회수</summary>
+        <ol class="hint" style="padding-left:18px;margin:10px 0 0;line-height:1.7">
+          <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Fine-grained token 만들기</a>에서 이름을 사람별로 정합니다 (예: 관리비-배우자).</li>
+          <li>Repository access: <b>Only select repositories</b> → 데이터 저장소와 앱 저장소.</li>
+          <li>Permissions › <b>Contents: Read and write</b> → 생성된 키를 그 사람에게 전달합니다.</li>
+          <li>회수: <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">토큰 목록</a>에서 그 사람의 토큰을 삭제하면, 다음에 앱을 열 때 보기 전용으로 바뀝니다.</li>
+        </ol>
+      </details>
     </div>
-    <div class="sheet-f"><button class="btn danger" id="syOff">이 기기 동기화 끄기</button><span style="flex:1"></span><button class="btn" data-close-sync>취소</button><button class="btn primary" id="sySave">연결하고 동기화</button></div>
+    <div class="sheet-f"><button class="btn danger" id="syOff">이 기기 편집 권한 해제</button><span style="flex:1"></span><button class="btn" data-close-sync>취소</button><button class="btn primary" id="sySave">연결</button></div>
   </div>
 </div>
 
 <div class="viewer" id="viewer"><button class="close" aria-label="닫기">✕</button><img id="viewerImg" alt="영수증 이미지"></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="assets/js/seed.js?v=20261229b"></script>
-<script src="assets/js/app.js?v=20261229b"></script>
-<script src="assets/js/sync.js?v=20261229b"></script>
+<script src="assets/js/seed.js?v=20261229c"></script>
+<script src="assets/js/app.js?v=20261229c"></script>
+<script src="assets/js/sync.js?v=20261229c"></script>
 </body>
 </html>

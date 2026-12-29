@@ -26,7 +26,7 @@ const Sync = (() => {
         body: opt.body ? JSON.stringify(opt.body) : undefined,
       });
     } catch(e){ throw new Error('GitHub에 연결하지 못했습니다. 인터넷 연결을 확인하세요.'); }
-    if(res.status === 401) throw new Error('GitHub 토큰이 올바르지 않거나 만료되었습니다.');
+    if(res.status === 401){ const e = new Error('편집 키(GitHub 토큰)가 올바르지 않거나 만료·회수되었습니다.'); e.status = 401; throw e; }
     if(res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0') throw new Error('GitHub 요청 한도를 넘었습니다. 잠시 후 다시 시도하세요.');
     return res;
   }
@@ -156,6 +156,7 @@ const Sync = (() => {
         if(attempt === 3) throw new Error('다른 기기와 동시에 저장되어 동기화하지 못했습니다. 잠시 후 다시 시도하세요.');
       }
       await syncImages();
+      try { await syncConfig(); } catch(e){ console.warn('[sync:config]', e); }
       lastOk = Date.now();
       let pubErr = null;
       try { await publish(); } catch(e){ pubErr = e.message; console.warn('[sync:public]', e); }
@@ -163,6 +164,7 @@ const Sync = (() => {
       else status('ok', `동기화됨 ${hhmm(lastOk)}`);
     } catch(e){
       applying = false;
+      if(e.status === 401){ revoke('편집 키가 만료되었거나 회수되었습니다.'); return {error: e.message}; }
       status('err', '동기화 오류', e.message);
       console.warn('[sync]', e);
       return {error: e.message};
@@ -210,6 +212,78 @@ const Sync = (() => {
     return 'updated';
   }
 
+  /* ---------- 공유 설정 (Gemini 키) ---------- */
+  const CONF_PATH = 'config/app.json';
+  async function getConfig(){
+    const res = await req(contents(CONF_PATH));
+    if(res.status === 404) return {conf: null, sha: null};
+    if(!res.ok) throw new Error(await errMsg(res, '공유 설정을 읽지 못했습니다'));
+    const j = await res.json(); let conf = null;
+    try { conf = JSON.parse(b64dec(j.content || '')); } catch(e){}
+    return {conf, sha: j.sha};
+  }
+  async function putConfig(conf, sha){
+    const body = {message: '앱 공유 설정 갱신', content: b64enc(JSON.stringify(conf, null, 1))};
+    if(sha) body.sha = sha;
+    const res = await req(contents(CONF_PATH), {method: 'PUT', body});
+    if(res.status === 409 || res.status === 422) return false;
+    if(!res.ok) throw new Error(await errMsg(res, '공유 설정을 저장하지 못했습니다'));
+    return true;
+  }
+  // g: {key, model} 저장 / null 삭제
+  async function pushAIConfig(g){
+    if(!ready()) return;
+    for(let i = 0; i < 3; i++){
+      const {conf, sha} = await getConfig();
+      const next = {...(conf || {}), gemini: g ? {key: g.key, model: g.model || null, updated: Date.now()} : {key: null, cleared: Date.now()}};
+      if(await putConfig(next, sha)) return;
+    }
+    throw new Error('다른 기기와 동시에 저장되어 공유하지 못했습니다');
+  }
+  async function syncConfig(){
+    const {conf, sha} = await getConfig();
+    const local = aiCfg(), g = conf && conf.gemini;
+    if(g && g.key){
+      if(local.key !== g.key || (g.model && local.model !== g.model)){
+        localStorage.setItem(AIK, JSON.stringify({...local, key: g.key, model: g.model || local.model, models: local.key === g.key ? local.models : null}));
+        updateAIBtn(false);
+      }
+    } else if(g && g.cleared){
+      if(local.key){ localStorage.removeItem(AIK); updateAIBtn(false); }
+    } else if(local.key){
+      // 공유 설정이 아직 없으면 이 기기의 키를 편집자 공용으로 올림
+      await putConfig({...(conf || {}), gemini: {key: local.key, model: local.model || null, updated: Date.now()}}, sha);
+    }
+  }
+
+  /* ---------- 권한 확인·회수 ---------- */
+  async function verify(){
+    if(!ready()) return true;
+    try {
+      const res = await req(`${API}/repos/${cfg().repo}`);
+      if(res.status === 404){ revoke('편집 권한이 회수되었습니다.'); return false; }
+      if(res.ok){ const j = await res.json(); if(j.permissions && j.permissions.push === false){ revoke('편집 권한이 회수되었습니다.'); return false; } }
+    } catch(e){
+      if(e.status === 401){ revoke('편집 키가 만료되었거나 회수되었습니다.'); return false; }
+      // 오프라인 등은 기존 권한 유지
+    }
+    return true;
+  }
+  async function clearLocalSecrets(){
+    localStorage.removeItem(CK); localStorage.removeItem(AIK);
+    try { await IDB.clear(); } catch(e){}
+  }
+  async function revoke(msg){
+    await clearLocalSecrets(); status('off', '');
+    toast(msg + ' 보기 전용으로 전환합니다.');
+    setTimeout(() => location.reload(), 1800);
+  }
+  async function logout(){
+    if(!confirm('이 기기의 편집 권한을 해제할까요? 편집 키와 AI 인식 키가 이 기기에서 삭제되고 보기 전용으로 바뀝니다. 저장소의 데이터는 그대로 남습니다.')) return;
+    await clearLocalSecrets(); close();
+    toast('편집 권한을 해제했습니다'); setTimeout(() => location.reload(), 800);
+  }
+
   /* ---------- settings UI ---------- */
   async function testPub(c){
     const res = await req(`${API}/repos/${c.repo}`, {}, c);
@@ -231,6 +305,11 @@ const Sync = (() => {
     $('#syToken').value = c.token || ''; $('#syToken').type = 'password'; $('#syTokenShow').textContent = '보기';
     $('#syMsg').className = 'hint'; $('#syMsg').textContent = c.token ? (lastOk ? `마지막 동기화 ${hhmm(lastOk)}` : '') : '';
     $('#syPubOn').checked = c.pub !== ''; $('#syPub').value = c.pub || defaultPub(); $('#syPub').disabled = c.pub === '';
+    const connected = ready();
+    $('#syTitle').textContent = connected ? '편집 권한·동기화 설정' : '편집 권한 연결';
+    $('#sySave').textContent = connected ? '저장하고 동기화' : '연결';
+    $('#syOff').hidden = !connected;
+    $('#syAdv').open = false;
     $('#syncSet').classList.add('open');
   }
   const close = () => $('#syncSet').classList.remove('open');
@@ -252,20 +331,17 @@ const Sync = (() => {
       m.textContent = '연결됨 · 데이터를 맞추는 중…';
       const r = await run();
       if(r && r.error){ m.className = 'hint warn'; m.textContent = r.error; return; }
-      close(); toast('동기화를 켰습니다. 다른 기기에서도 같은 저장소와 토큰을 입력하세요.');
+      close(); toast('편집 권한을 연결했습니다');
       if(document.body.classList.contains('view-only')) setTimeout(() => location.reload(), 800);
     };
-    $('#syOff').onclick = () => {
-      if(!confirm('이 기기의 동기화를 끌까요? (저장소의 데이터와 이 기기의 기록은 그대로 남습니다)')) return;
-      localStorage.removeItem(CK); status('off', ''); close(); toast('이 기기의 동기화를 껐습니다');
-    };
+    $('#syOff').onclick = logout;
     $('#syncChip').onclick = () => run();
     $('#syPubOn').onchange = e => { $('#syPub').disabled = !e.target.checked; };
     document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && ready() && Date.now() - lastOk > 30000) run(); });
     window.addEventListener('online', () => { if(ready()) run(); });
   }
-  return {ready, run, schedule, fetchImage, open, wire, merge, get applying(){ return applying; }};
+  return {ready, run, schedule, fetchImage, open, wire, merge, pushAIConfig, logout, verify, get applying(){ return applying; }};
 })();
 window.Sync = Sync;
 Sync.wire();
-if(Sync.ready()) Sync.run();
+if(Sync.ready()) Sync.verify().then(ok => { if(ok) Sync.run(); });

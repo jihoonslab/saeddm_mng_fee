@@ -677,6 +677,7 @@ async function runAI(){
       if(!list.length || !next) throw e;
       Object.assign(c, {model: next, models: list});
       try { localStorage.setItem(AIK, JSON.stringify(c)); } catch(_){}
+      if(window.Sync && Sync.ready()) Sync.pushAIConfig({key: c.key, model: next}).catch(() => {});
       if(ED !== my) return;
       msg.textContent = `${next} 모델로 영수증을 읽고 있습니다…`;
       r = await geminiRecognize(ED.img, c);
@@ -761,11 +762,18 @@ $('#aiSave').onclick = async () => {
   }
   const c = {key, model, auto: $('#aiAuto').checked, models};
   try { localStorage.setItem(AIK, JSON.stringify(c)); } catch(e){ return toast('설정을 저장하지 못했습니다'); }
-  closeAISettings(); updateAIBtn(false); toast(key ? 'AI 인식 설정을 저장했습니다' : 'API 키가 비어 있습니다');
+  closeAISettings(); updateAIBtn(false);
+  if(key && window.Sync && Sync.ready()){
+    Sync.pushAIConfig({key, model}).then(() => toast('AI 인식 설정을 저장했습니다 · 모든 편집자 기기에 적용됩니다'))
+      .catch(e => toast('이 기기에는 저장했지만 다른 편집자에게 공유하지 못했습니다: ' + e.message));
+  } else toast(key ? 'AI 인식 설정을 저장했습니다' : 'API 키가 비어 있습니다');
 };
 $('#aiClear').onclick = () => {
-  if(!confirm('저장된 Gemini API 키를 이 브라우저에서 삭제할까요?')) return;
-  localStorage.removeItem(AIK); aiModels = null; closeAISettings(); updateAIBtn(false); toast('API 키를 삭제했습니다');
+  const shared = window.Sync && Sync.ready();
+  if(!confirm(shared ? 'Gemini API 키를 삭제할까요? 편집 권한이 있는 모든 기기에서 함께 삭제됩니다.' : '저장된 Gemini API 키를 이 브라우저에서 삭제할까요?')) return;
+  localStorage.removeItem(AIK); aiModels = null; closeAISettings(); updateAIBtn(false);
+  if(shared) Sync.pushAIConfig(null).then(() => toast('모든 편집자 기기에서 API 키를 삭제했습니다')).catch(e => toast('이 기기에서만 삭제했습니다: ' + e.message));
+  else toast('API 키를 삭제했습니다');
 };
 $('#edAI').onclick = runAI;
 
@@ -847,7 +855,8 @@ $('#menu').addEventListener('click', async e => {
   const act = e.target.dataset.act; if(!act) return;
   $('#menu').classList.remove('open');
   if(act === 'ai'){ openAISettings(); return; }
-  if(act === 'sync'){ if(window.Sync) Sync.open(); return; }
+  if(act === 'sync' || act === 'connect'){ if(window.Sync) Sync.open(); return; }
+  if(act === 'logout'){ if(window.Sync) Sync.logout(); return; }
   if(act === 'syncnow'){ if(window.Sync && Sync.ready()) Sync.run(); else if(window.Sync) Sync.open(); return; }
   if(act === 'export'){
     const images = {};
@@ -879,27 +888,30 @@ $('#importFile').onchange = async e => {
 let rT, lastW = 0;
 window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { const w = $('#chart').clientWidth; if(w !== lastW){ lastW = w; renderChart(); renderCompare(); } }, 120); });
 
-S = load();
-renderAll();
-
-/* ---------- 읽기 전용 공개 보기 ----------
- * 이 기기에 직접 등록한 기록이 없고 동기화도 꺼져 있으면(= 링크로 받은 사람),
- * 소유자가 공개한 최신 데이터(data/latest.json)를 받아 보기 전용으로 보여줍니다. */
-function isPristine(st){
-  return !Object.values(st.months || {}).some(m => m.updated) && !Object.keys(st.deleted || {}).length && !st.titleUpdated;
+/* ---------- 역할: 편집자 / 보기 전용 ----------
+ * 편집자: 이 브라우저에 편집 키(GitHub 토큰)가 연결된 경우. 실제 권한은 sync.js가 GitHub에서 확인하고,
+ *         키가 회수·만료되면 자동으로 보기 전용으로 바뀝니다.
+ * 로컬 모드: PC에서 파일로 직접 열면(file://) 기존처럼 이 기기 안에서 등록·수정.
+ * 보기 전용: 그 밖의 경우. 소유자가 공개한 최신 데이터(data/latest.json)를 보여줍니다. */
+const LOCAL_FILE = location.protocol === 'file:';
+function hasEditorKey(){
+  try { const c = JSON.parse(localStorage.getItem('aptfee.sync')) || {}; return !!(c.token && c.repo); } catch(e){ return false; }
 }
+S = load();
+VIEW = !LOCAL_FILE && !hasEditorKey();
+document.body.classList.toggle('view-only', VIEW);
+if(VIEW) S = seedState(); // 공개 데이터를 받기 전까지는 초기 데이터
+renderAll();
 async function loadPublic(){
-  if(location.protocol === 'file:' || (window.Sync && Sync.ready()) || !isPristine(S)) return;
+  if(!VIEW) return;
   try {
     const r = await fetch('data/latest.json?t=' + Date.now(), {cache: 'no-store'});
     if(!r.ok) return;
     const j = await r.json();
-    if(!j || j.app !== 'aptfee' || !j.state || !j.state.months || !Array.isArray(j.state.items)) return;
-    if((window.Sync && Sync.ready()) || !isPristine(S) || ED) return;
-    S = {v: 1, ...j.state}; MAP = null; VIEW = true; cur = null; tab = null;
-    document.body.classList.add('view-only');
+    if(!j || j.app !== 'aptfee' || !j.state || !j.state.months || !Array.isArray(j.state.items) || !VIEW) return;
+    S = {v: 1, ...j.state}; MAP = null; cur = null; tab = null;
     renderAll();
   } catch(e){}
 }
-setTimeout(loadPublic, 0);
+loadPublic();
 lastW = $('#chart').clientWidth;
