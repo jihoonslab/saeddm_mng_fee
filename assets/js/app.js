@@ -1275,7 +1275,7 @@ function isStandalone(){
     if(dy <= 0){ if(dist) reset(); return; }
     if(!top() && dist === 0){ y0 = null; return; }
     // 고무줄처럼 당길수록 점점 강하게 버팀 (손가락 약 200px 당겨야 기준 도달)
-    dist = MAX * (1 - Math.exp(-dy / 240));
+    dist = MAX * (1 - Math.exp(-dy / 205));   // 처음(가벼움)과 묵직한 버전의 중간: 약 174px 당기면 새로고침 기준 도달
     if(!wasReady && dist >= TH && navigator.vibrate) navigator.vibrate(8);   // 기준을 넘는 순간 짧은 진동(안드로이드)
     wasReady = dist >= TH;
     if(e.cancelable) e.preventDefault();   // 화면 전체가 출렁이지 않도록
