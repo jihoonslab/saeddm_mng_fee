@@ -335,7 +335,11 @@ const Sync = (() => {
       if(document.body.classList.contains('view-only')) setTimeout(() => location.reload(), 800);
     };
     $('#syOff').onclick = logout;
-    $('#syncChip').onclick = () => run();
+    $('#syncChip').onclick = () => {
+      const el = $('#syncChip');
+      if(['warn','err'].includes(el.dataset.state) && el.title) toast(el.title); // 폰에서도 오류 이유를 볼 수 있게
+      run();
+    };
     $('#syPubOn').onchange = e => { $('#syPub').disabled = !e.target.checked; };
     document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && ready() && Date.now() - lastOk > 30000) run(); });
     window.addEventListener('online', () => { if(ready()) run(); });

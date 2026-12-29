@@ -110,7 +110,7 @@ function tombstone(k){ S.deleted = S.deleted || {}; S.deleted[k] = stamp(); }
 
 /* ---------- UI state ---------- */
 let cur = null, tab = null;
-function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove('on'), 2600); }
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove('on'), Math.max(2600, msg.length * 70)); }
 
 function deltaHTML(c, b, compact){
   if(b == null) return `<span class="d na">${compact?'—':'비교 없음'}</span>`;
