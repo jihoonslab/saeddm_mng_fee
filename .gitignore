@@ -1,0 +1,16 @@
+# 영수증 사진·백업 파일은 저장소에 올리지 않습니다 (동·호수 등 개인정보)
+receipts/
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.webp
+관리비_백업_*.json
+backup*.json
+
+# 로컬 설정
+.claude/
+.vscode/
+.DS_Store
+Thumbs.db
+node_modules/
