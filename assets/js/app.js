@@ -1221,16 +1221,21 @@ function isStandalone(){
   el.innerHTML = '<div class="ptr-c"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></div><span class="ptr-t">당겨서 새로고침</span>';
   document.body.appendChild(el);
   const txt = el.querySelector('.ptr-t'), path = el.querySelector('path');
-  const TH = 70, MAX = 120;
+  const page = document.querySelector('.app');            // 손가락을 따라 함께 내려오는 화면
+  const TH = 80, MAX = 130, IND = 64;                     // IND: 표시 영역 높이
   let y0 = null, dist = 0, busy = false;
   const top = () => (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0) <= 0;
   const blocked = () => busy || document.querySelector('.ov.open, .viewer.open, .menu.open');
   const show = d => {
-    el.style.transform = `translate(-50%, ${d}px)`; el.style.opacity = Math.min(1, d / (TH * 0.6));
+    // 화면을 d만큼 내리고, 벌어진 위쪽 공간 가운데에 표시
+    page.style.transform = d ? `translateY(${d}px)` : '';
+    el.style.transform = `translate(-50%, ${Math.round((d - IND) / 2)}px)`;
+    el.style.opacity = Math.min(1, d / (TH * 0.7));
     const ready = d >= TH; el.classList.toggle('ready', ready);
     if(!busy) txt.textContent = ready ? '놓으면 새로고침' : '당겨서 새로고침';
   };
-  const reset = () => { el.classList.add('anim'); dist = 0; show(0); setTimeout(() => el.classList.remove('anim'), 250); };
+  const anim = on => { el.classList.toggle('anim', on); page.classList.toggle('ptr-anim', on); };
+  const reset = () => { anim(true); dist = 0; show(0); setTimeout(() => anim(false), 260); };
   const opt = {passive: false, capture: true};
   document.addEventListener('touchstart', e => {
     y0 = (blocked() || !top() || e.touches.length !== 1) ? null : e.touches[0].clientY; dist = 0;
@@ -1240,7 +1245,7 @@ function isStandalone(){
     const dy = e.touches[0].clientY - y0;
     if(dy <= 0){ if(dist) reset(); return; }
     if(!top() && dist === 0){ y0 = null; return; }
-    dist = Math.min(MAX, dy * 0.5);
+    dist = Math.min(MAX, dy < 120 ? dy * 0.6 : 72 + (dy - 120) * 0.3);   // 당길수록 무거워지는 느낌
     if(e.cancelable) e.preventDefault();   // 화면 전체가 출렁이지 않도록
     show(dist);
   }, opt);
@@ -1248,7 +1253,7 @@ function isStandalone(){
     if(y0 == null) return; y0 = null;
     if(dist >= TH){
       busy = true; path.setAttribute('d', 'M21 12a9 9 0 1 1-3-6.7M21 4v5h-5'); txt.textContent = '새로고침 중…';
-      el.classList.add('anim', 'spin'); show(TH);
+      anim(true); el.classList.add('spin'); show(TH);
       setTimeout(() => hardReload(), 450);
     } else reset();
   };
