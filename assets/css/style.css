@@ -398,3 +398,12 @@ body:not(.view-only) [data-role="viewer"]{display:none!important}
 .aisec.c4 h4::before{background:var(--heat)}
 .aisec ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.65;color:var(--text2)}
 .aisec li{margin:3px 0}
+
+/* 당겨서 새로고침 (홈 화면 앱) */
+html.standalone,html.standalone body{overscroll-behavior-y:none}
+.ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) - 48px);transform:translate(-50%,0);z-index:90;opacity:0;pointer-events:none}
+.ptr.anim{transition:transform .22s ease,opacity .22s ease}
+.ptr-c{width:40px;height:40px;border-radius:50%;background:var(--surface);box-shadow:0 4px 16px rgba(30,35,70,.18),inset 0 0 0 1px var(--line);display:grid;place-items:center;color:var(--accent)}
+.ptr svg{transition:transform .2s ease}
+.ptr.ready svg{transform:rotate(180deg)}
+.ptr.spin svg{transform:none;animation:spin .8s linear infinite}

@@ -1182,6 +1182,44 @@ $('#importFile').onchange = async e => {
 };
 
 // 화면 회전·창 크기 변경 시 차트를 새 폭에 맞춰 다시 그림 (차트가 폭을 붙잡지 않도록 SVG는 100% 폭)
+/* ---------- 당겨서 새로고침 (홈 화면 앱 전용) ----------
+ * 아이폰·갤럭시에서 홈 화면에 추가한 앱으로 열면 브라우저 기본 '당겨서 새로고침'이 없어서 직접 구현.
+ * 일반 브라우저(Safari·Chrome)에서는 기본 기능과 겹치지 않도록 켜지 않습니다. */
+(function pullToRefresh(){
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  if(!standalone || !('ontouchstart' in window)) return;
+  document.documentElement.classList.add('standalone');
+  const el = document.createElement('div');
+  el.className = 'ptr'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = '<div class="ptr-c"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></div>';
+  document.body.appendChild(el);
+  const TH = 70, MAX = 110;
+  let y0 = null, dist = 0, busy = false;
+  const blocked = () => busy || document.querySelector('.ov.open, .viewer.open, .menu.open');
+  const show = d => { el.style.transform = `translate(-50%, ${d}px)`; el.style.opacity = Math.min(1, d / TH); el.classList.toggle('ready', d >= TH); };
+  const reset = () => { el.classList.add('anim'); dist = 0; show(0); setTimeout(() => el.classList.remove('anim'), 250); };
+  window.addEventListener('touchstart', e => {
+    y0 = (blocked() || window.scrollY > 0 || e.touches.length !== 1) ? null : e.touches[0].clientY; dist = 0;
+  }, {passive: true});
+  window.addEventListener('touchmove', e => {
+    if(y0 == null) return;
+    const dy = e.touches[0].clientY - y0;
+    if(dy <= 0 || window.scrollY > 0){ if(dist) reset(); y0 = null; return; }
+    dist = Math.min(MAX, dy * 0.5);
+    if(e.cancelable) e.preventDefault();   // 화면 전체가 출렁이지 않도록
+    show(dist);
+  }, {passive: false});
+  const end = () => {
+    if(y0 == null) return; y0 = null;
+    if(dist >= TH){
+      busy = true; el.querySelector('path').setAttribute('d', 'M21 12a9 9 0 1 1-3-6.7M21 4v5h-5'); el.classList.add('anim', 'spin'); show(TH);
+      setTimeout(() => location.reload(), 400);
+    } else reset();
+  };
+  window.addEventListener('touchend', end);
+  window.addEventListener('touchcancel', () => { if(y0 != null){ y0 = null; reset(); } });
+})();
+
 let rT, lastW = 0;
 const chartWidths = () => $('#chart').clientWidth + 'x' + $('#cmpChart').clientWidth;
 function onResize(){ clearTimeout(rT); rT = setTimeout(() => { const w = chartWidths(); if(w !== lastW){ lastW = w; renderChart(); renderCompare(); } }, 120); }
