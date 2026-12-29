@@ -153,7 +153,7 @@ const HERO_BG = `<svg class="hero-bg" viewBox="0 0 1200 520" preserveAspectRatio
 </svg>`;
 function renderHero(){
   const el = $('#hero'), keys = monthKeys();
-  if(!keys.length){ $('#btnEdit').hidden = true; el.innerHTML = HERO_BG + `<div class="hero-label">관리비 합계</div><div class="hero-total"><span class="num">0</span><span class="won">원</span></div><div class="hero-meta">오른쪽 위 ‘영수증 등록’으로 시작하세요.</div>`; return; }
+  if(!keys.length){ $('#btnEdit').hidden = true; el.innerHTML = HERO_BG + `<div class="hero-label">관리비 합계</div><div class="hero-total"><span class="num">0</span><span class="won">원</span></div><div class="hero-meta">아래 ‘등록’ 버튼으로 시작하세요.</div>`; return; }
   const idx = keys.indexOf(cur), latest = keys[keys.length-1];
   const sm = summary(cur), pm = summary(shift(cur,-1)), ym = summary(shift(cur,-12));
   const {y,m} = pk(cur);

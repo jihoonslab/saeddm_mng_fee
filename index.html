@@ -18,9 +18,9 @@
 <meta name="apple-mobile-web-app-title" content="관리비">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="application-name" content="관리비">
-<meta name="app-version" content="20261230f">
+<meta name="app-version" content="20261230g">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="assets/css/style.css?v=20261230f">
+<link rel="stylesheet" href="assets/css/style.css?v=20261230g">
 </head>
 <body>
 <div class="app">
@@ -53,9 +53,9 @@
 
   <section class="hero" id="hero" aria-live="polite"></section>
   <div class="actbar" data-role-edit>
-    <button class="btn" id="btnXlsx" title="초기 데이터 표와 같은 형식의 엑셀 파일로 내려받기">📥 엑셀 다운로드</button>
-    <button class="btn" id="btnEdit" hidden>✏️ 수정</button>
-    <button class="btn primary" id="btnAdd"><span aria-hidden="true">＋</span> 영수증 등록</button>
+    <button class="act-btn" id="btnAdd" title="영수증 등록">등록</button>
+    <button class="act-btn" id="btnEdit" hidden>수정</button>
+    <button class="act-btn" id="btnXlsx" title="초기 데이터 표와 같은 형식의 엑셀 파일로 내려받기">다운로드</button>
   </div>
 
   <div class="main">
@@ -71,8 +71,10 @@
         <div class="stats" id="stats"></div>
       </section>
       <section class="card">
-        <div class="card-head"><h3>월별 관리비 현황(연도별 비교)</h3></div>
-        <div class="tabs cmp-tabs" id="cmpTabs" role="tablist" aria-label="영역 선택"></div>
+        <div class="card-head">
+          <h3>월별 관리비 현황(연도별 비교)</h3>
+          <div class="tabs cmp-tabs" id="cmpTabs" role="tablist" aria-label="영역 선택"></div>
+        </div>
         <div class="legend cmp-legend" id="cmpLegend"></div>
         <div class="chart" id="cmpChart"></div>
       </section>
@@ -213,9 +215,9 @@
 <div class="viewer" id="viewer"><button class="close" aria-label="닫기">✕</button><img id="viewerImg" alt="영수증 이미지"></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="assets/js/seed.js?v=20261230f"></script>
-<script src="assets/js/xlsx.js?v=20261230f"></script>
-<script src="assets/js/app.js?v=20261230f"></script>
-<script src="assets/js/sync.js?v=20261230f"></script>
+<script src="assets/js/seed.js?v=20261230g"></script>
+<script src="assets/js/xlsx.js?v=20261230g"></script>
+<script src="assets/js/app.js?v=20261230g"></script>
+<script src="assets/js/sync.js?v=20261230g"></script>
 </body>
 </html>
