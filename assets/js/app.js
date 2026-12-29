@@ -128,14 +128,37 @@ function dcell(c, b){
 }
 
 /* ---------- hero ---------- */
+// 짙은 남색 위로 푸른 물결이 겹치고, 물결 윗선을 따라 가는 빛줄기가 지나가는 배경
+const HERO_BG = `<svg class="hero-bg" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="hbBase" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d1833"/><stop offset=".55" stop-color="#11224a"/><stop offset="1" stop-color="#16306a"/></linearGradient>
+    <radialGradient id="hbGlow" cx=".78" cy=".55" r=".6"><stop offset="0" stop-color="#4f8cff" stop-opacity=".55"/><stop offset="1" stop-color="#4f8cff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="hbW1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1a3a92"/><stop offset=".6" stop-color="#2353c4"/><stop offset="1" stop-color="#2d63dc"/></linearGradient>
+    <linearGradient id="hbW2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a5fd6"/><stop offset="1" stop-color="#1c46b2"/></linearGradient>
+    <linearGradient id="hbW3" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2f66de"/><stop offset=".5" stop-color="#3a74ea"/><stop offset="1" stop-color="#2a5ad0"/></linearGradient>
+    <linearGradient id="hbW4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f7af0"/><stop offset="1" stop-color="#2b5ccf"/></linearGradient>
+    <linearGradient id="hbLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#bcd4ff" stop-opacity=".15"/><stop offset=".5" stop-color="#d6e4ff" stop-opacity=".75"/><stop offset="1" stop-color="#bcd4ff" stop-opacity=".35"/></linearGradient>
+  </defs>
+  <rect width="1200" height="520" fill="url(#hbBase)"/>
+  <rect width="1200" height="520" fill="url(#hbGlow)"/>
+  <path d="M0,215 C170,150 330,300 560,235 C780,172 960,95 1200,140 L1200,520 L0,520 Z" fill="url(#hbW1)" opacity=".92"/>
+  <path d="M0,215 C170,150 330,300 560,235 C780,172 960,95 1200,140" fill="none" stroke="url(#hbLine)" stroke-width="2"/>
+  <path d="M0,300 C200,240 380,270 580,330 C790,392 980,260 1200,225 L1200,520 L0,520 Z" fill="url(#hbW2)" opacity=".85"/>
+  <path d="M0,300 C200,240 380,270 580,330 C790,392 980,260 1200,225" fill="none" stroke="url(#hbLine)" stroke-width="1.6"/>
+  <path d="M0,255 C240,330 470,215 720,300 C900,362 1060,340 1200,305" fill="none" stroke="#ffffff" stroke-opacity=".16" stroke-width="1.4"/>
+  <path d="M0,395 C230,335 430,350 650,405 C870,460 1030,380 1200,360 L1200,520 L0,520 Z" fill="url(#hbW3)" opacity=".82"/>
+  <path d="M0,395 C230,335 430,350 650,405 C870,460 1030,380 1200,360" fill="none" stroke="url(#hbLine)" stroke-width="1.4"/>
+  <path d="M0,470 C260,420 520,445 760,480 C960,505 1100,470 1200,455 L1200,520 L0,520 Z" fill="url(#hbW4)" opacity=".7"/>
+  <path d="M0,470 C260,420 520,445 760,480 C960,505 1100,470 1200,455" fill="none" stroke="#e2ecff" stroke-opacity=".35" stroke-width="1.2"/>
+</svg>`;
 function renderHero(){
   const el = $('#hero'), keys = monthKeys();
-  if(!keys.length){ el.innerHTML = `<div class="hero-label">아파트 관리비 총액</div><div class="hero-total"><span class="num">0</span><span class="won">원</span></div><div class="hero-meta">오른쪽 위 ‘영수증 등록’으로 시작하세요.</div>`; return; }
+  if(!keys.length){ el.innerHTML = HERO_BG + `<div class="hero-label">아파트 관리비 총액</div><div class="hero-total"><span class="num">0</span><span class="won">원</span></div><div class="hero-meta">오른쪽 위 ‘영수증 등록’으로 시작하세요.</div>`; return; }
   const idx = keys.indexOf(cur), latest = keys[keys.length-1];
   const sm = summary(cur), pm = summary(shift(cur,-1)), ym = summary(shift(cur,-12));
   const {y,m} = pk(cur);
   const tiles = GROUPS.map(G => `<div class="htile"><div class="k"><i style="background:var(--${G.k})"></i>${G.n}</div><div class="v">${fmt(sm.g[G.k])}<small>원</small></div></div>`).join('');
-  el.innerHTML = `
+  el.innerHTML = HERO_BG + `
     <div class="hero-top">
       <span class="hero-label">아파트 관리비 총액</span>
       <div class="mpill">
