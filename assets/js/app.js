@@ -181,7 +181,7 @@ function renderHero(){
 /* ---------- status table ---------- */
 function renderStatus(){
   const el = $('#statusCard');
-  if(!cur){ el.innerHTML = '<h3>세부 관리비 현황</h3><p class="sub">데이터 없음</p>'; return; }
+  if(!cur){ el.innerHTML = '<h3>항목별 관리비 현황</h3><p class="sub">데이터 없음</p>'; return; }
   const p = shift(cur,-1), y = shift(cur,-12);
   const sm = summary(cur), pm = summary(p), ym = summary(y);
   const extra = Object.keys(S.months[cur].vals).filter(n => !S.items.some(i=>i.name===n));
@@ -197,8 +197,8 @@ function renderStatus(){
     rows += '<tr class="gap"><td colspan="4"></td></tr>';
   });
   rows += `<tr class="tot"><td>합계</td><td>${fmt(sm.total)}</td>${dcell(sm.total, pm&&pm.total)}${dcell(sm.total, ym&&ym.total)}</tr>`;
-  el.innerHTML = `<div class="card-head"><h3>${label(cur)} 세부 관리비 현황</h3><span class="sub">단위: 원 · 증가 <span style="color:var(--up)">+</span> / 감소 <span style="color:var(--down)">−</span></span></div>
-    <table class="tbl"><thead><tr><th>항목</th><th>당월</th><th>전월대비<br><span style="font-weight:500">${shortLabel(p)}</span></th><th>전년동월<br><span style="font-weight:500">${shortLabel(y)}</span></th></tr></thead><tbody>${rows}</tbody></table>`;
+  el.innerHTML = `<div class="card-head"><h3>${label(cur)} 항목별 관리비 현황</h3><span class="sub">단위: 원 · 증가 <span style="color:var(--up)">+</span> / 감소 <span style="color:var(--down)">−</span></span></div>
+    <table class="tbl"><thead><tr><th>항목</th><th>당월</th><th title="${label(p)}분 대비">전월대비</th><th title="${label(y)}분 대비">전년대비</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 /* ---------- charts ---------- */
