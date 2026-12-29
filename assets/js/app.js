@@ -341,6 +341,111 @@ function renderCompare(){
   drawLines({wrap: $('#cmpChart'), legend: $('#cmpLegend')});
 }
 
+/* ---------- 종합 분석 (등록된 데이터로 자동 계산) ---------- */
+function renderAnalysis(){
+  const el = $('#analysis'); if(!el) return;
+  const keys = monthKeys();
+  if(keys.length < 13){ el.innerHTML = '<div class="card-head"><h3>종합 분석</h3></div><p class="sub">전년과 비교할 수 있도록 13개월 이상 등록되면 분석이 표시됩니다.</p>'; return; }
+  const L = keys[keys.length-1], {y, m} = pk(L);
+  const won = v => fmt(v) + '원';
+  const signed = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v)) + '원';
+  const pct = (a, b) => b ? (a - b) / Math.abs(b) * 100 : null;
+  const pctTxt = p => p == null ? '' : `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(1)}%`;
+  const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : 'eq';
+  const verb = v => v > 0 ? '늘었습니다' : v < 0 ? '줄었습니다' : '같습니다';
+  const isAdj = n => /^기타조정/.test(n);
+  // 기간 합계 (yy년 from~to월)
+  const period = (yy, from, to) => {
+    const o = {gen:0, heat:0, elec:0, water:0, total:0, n:0, items:{}};
+    for(let i = from; i <= to; i++){
+      const k = mk(yy, i), s = summary(k); if(!s) continue;
+      for(const g in s.g) o[g] += s.g[g];
+      o.total += s.total; o.n++;
+      for(const [n, v] of Object.entries(S.months[k].vals)) if(!isAdj(n)) o.items[n] = (o.items[n] || 0) + v;
+    }
+    return o;
+  };
+  const A = period(y, 1, m), B = period(y-1, 1, m), C = period(y-2, 1, m);
+  const dT = A.total - B.total, pT = pct(A.total, B.total);
+  const avg = A.n ? A.total / A.n : 0;
+  // 최고·최저 월
+  const monthsY = Array.from({length: m}, (_, i) => mk(y, i+1)).filter(k => S.months[k]);
+  const hiK = monthsY.reduce((a, k) => summary(k).total > summary(a).total ? k : a, monthsY[0]);
+  const loK = monthsY.reduce((a, k) => summary(k).total < summary(a).total ? k : a, monthsY[0]);
+  // 연간 예상: 남은 달을 올해 누적 증감률만큼 전년 실적에 반영
+  const restPrev = m < 12 ? period(y-1, m+1, 12) : null;
+  const fullPrev = period(y-1, 1, 12);
+  const est = restPrev && restPrev.n === 12 - m && B.total ? A.total + restPrev.total * (A.total / B.total) : null;
+
+  // 영역별 비교
+  const groups = GROUPS.map(G => ({...G, a: A[G.k], b: B[G.k], d: A[G.k] - B[G.k], p: pct(A[G.k], B[G.k])}));
+  const ups = groups.filter(g => g.d > 0).sort((p, q) => q.d - p.d);
+  const driver = dT > 0 ? ups[0] : groups.filter(g => g.d < 0).sort((p, q) => p.d - q.d)[0];
+  const maxAbs = Math.max(...groups.map(g => Math.abs(g.d)), 1);
+
+  // 항목별 변화
+  const names = new Set([...Object.keys(A.items), ...Object.keys(B.items)]);
+  const items = [...names].map(n => ({n, a: A.items[n] || 0, b: B.items[n] || 0})).map(x => ({...x, d: x.a - x.b}));
+  const incr = items.filter(x => x.d > 0).sort((p, q) => q.d - p.d).slice(0, 4);
+  const decr = items.filter(x => x.d < 0).sort((p, q) => p.d - q.d).slice(0, 3);
+  const drvItems = driver ? items.filter(x => groupOf(x.n) === driver.k && Math.sign(x.d) === Math.sign(driver.d) && Math.abs(x.d) >= Math.abs(driver.d) * 0.15).sort((p, q) => Math.abs(q.d) - Math.abs(p.d)).slice(0, 2) : [];
+  // 차감(음수) 항목은 증감률 대신 의미를 표시
+  const itemTag = x => x.b === 0 && x.a > 0 ? '<em class="tag">신규</em>' : x.b < 0 && x.a === 0 ? '<em class="tag">작년 차감 없음</em>' : x.a < 0 && x.b === 0 ? '<em class="tag">올해 차감</em>' : '';
+  const itemLine = x => `<li><span>${esc(x.n)} ${itemTag(x)}</span><b class="${cls(x.d)}">${signed(x.d)}${x.b > 0 && x.a > 0 ? ` <small>(${pctTxt(pct(x.a, x.b))})</small>` : ''}</b></li>`;
+
+  // 최근 달
+  const sL = summary(L), sP = summary(shift(L, -1)), sY = summary(shift(L, -12));
+  const recentDrv = sY ? GROUPS.map(G => ({...G, d: sL.g[G.k] - sY.g[G.k]})).sort((p, q) => Math.abs(q.d) - Math.abs(p.d))[0] : null;
+
+  // 계절 패턴 (12~3월 vs 6~9월, 전년 전체 기준)
+  const winterKeys = [mk(y-1, 1), mk(y-1, 2), mk(y-1, 3), mk(y-1, 12)], summerKeys = [6,7,8,9].map(i => mk(y-1, i));
+  const avgOf = ks => { const v = ks.map(summary).filter(Boolean); return v.length ? v.reduce((a, s) => a + s.total, 0) / v.length : null; };
+  const heatShare = fullPrev.heat ? winterKeys.map(summary).filter(Boolean).reduce((a, s) => a + s.g.heat, 0) / fullPrev.heat * 100 : null;
+  const elecPeak = yy => { let best = null; for(let i = 1; i <= 12; i++){ const s = summary(mk(yy, i)); if(s && (!best || s.g.elec > best.v)) best = {i, v: s.g.elec}; } return best; };
+  const epY = elecPeak(y), epP = elecPeak(y-1);
+
+  const kpi = (label, value, sub) => `<div class="akpi"><span class="k">${label}</span><b>${value}</b>${sub ? `<span class="s">${sub}</span>` : ''}</div>`;
+  el.innerHTML = `
+    <div class="card-head"><h3>종합 분석</h3><span class="sub">${y}년 1~${m}월분 기준 · 자동 계산</span></div>
+    <div class="akpis">
+      ${kpi(`누계 (1~${m}월)`, won(A.total), `<span class="${cls(dT)}">전년 대비 ${signed(dT)} (${pctTxt(pT)})</span>`)}
+      ${kpi('월평균', won(Math.round(avg)), `전년 ${won(Math.round(B.n ? B.total / B.n : 0))}`)}
+      ${kpi('가장 많이 낸 달', `${pk(hiK).m}월 ${won(summary(hiK).total)}`, `가장 적은 달 ${pk(loK).m}월 ${won(summary(loK).total)}`)}
+      ${est ? kpi(`${y}년 연간 예상`, `약 ${won(Math.round(est / 1000) * 1000)}`, `${y-1}년 ${won(fullPrev.total)}`) : kpi(`${y}년 연간`, won(A.total), '')}
+    </div>
+    <div class="asec">
+      <h4>한눈에 보기</h4>
+      <ul class="anote">
+        <li>${y}년 1~${m}월 관리비는 <b>${won(A.total)}</b>으로 전년 같은 기간보다 <b class="${cls(dT)}">${fmt(Math.abs(dT))}원(${pctTxt(pT)})</b> ${verb(dT)}.${C.n === m ? ` 같은 기간 기준 ${y-2}년 ${won(C.total)} → ${y-1}년 ${won(B.total)} → ${y}년 ${won(A.total)}으로 ${A.total > B.total && B.total > C.total ? '2년 연속 늘고 있습니다' : A.total < B.total && B.total < C.total ? '2년 연속 줄고 있습니다' : '증감이 엇갈립니다'}.` : ''}</li>
+        ${driver ? `<li>${dT >= 0 ? '증가' : '감소'}분의 ${dT ? Math.round(Math.abs(driver.d) / Math.abs(dT) * 100) : 0}%가 <b>${driver.n}</b>에서 나왔습니다 (${signed(driver.d)}, ${pctTxt(driver.p)}).${drvItems.length ? ` 그중 ${drvItems.map(x => `${esc(x.n)}${itemTag(x) ? `(${itemTag(x).replace(/<[^>]+>/g, '')})` : ''} ${signed(x.d)}`).join(', ')}의 영향이 컸습니다.` : ''}</li>` : ''}
+        ${est ? `<li>남은 ${12 - m}개월이 올해 증감률(${pctTxt(pT)})대로 움직이면 ${y}년 연간 관리비는 <b>약 ${won(Math.round(est / 1000) * 1000)}</b>으로, ${y-1}년(${won(fullPrev.total)})보다 약 ${won(Math.abs(Math.round((est - fullPrev.total) / 1000) * 1000))} ${est >= fullPrev.total ? '많을' : '적을'} 것으로 예상됩니다.</li>` : ''}
+      </ul>
+    </div>
+    <div class="asec">
+      <h4>영역별 변화 <span class="sub">(1~${m}월 누계, 전년 대비)</span></h4>
+      <div class="agroups">${groups.map(g => `
+        <div class="agrow">
+          <span class="an"><i style="background:var(--${g.k})"></i>${g.n}</span>
+          <span class="av">${won(g.a)}</span>
+          <span class="abar"><i class="${cls(g.d)}" style="width:${(Math.abs(g.d) / maxAbs * 100).toFixed(1)}%"></i></span>
+          <span class="ad ${cls(g.d)}">${signed(g.d)}<small>${pctTxt(g.p)}</small></span>
+        </div>`).join('')}
+      </div>
+    </div>
+    <div class="asec two">
+      <div><h4>많이 늘어난 항목</h4><ul class="alist">${incr.map(itemLine).join('') || '<li><span>없음</span></li>'}</ul></div>
+      <div><h4>줄어든 항목</h4><ul class="alist">${decr.map(itemLine).join('') || '<li><span>없음</span></li>'}</ul></div>
+    </div>
+    <div class="asec">
+      <h4>${m}월분 살펴보기</h4>
+      <ul class="anote">
+        <li>${m}월분은 <b>${won(sL.total)}</b>으로 ${sP ? `전월보다 <b class="${cls(sL.total - sP.total)}">${signed(sL.total - sP.total)}</b>` : ''}${sY ? `, 전년 ${m}월보다 <b class="${cls(sL.total - sY.total)}">${signed(sL.total - sY.total)} (${pctTxt(pct(sL.total, sY.total))})</b>` : ''}입니다.${recentDrv ? ` 전년 같은 달과 비교해 가장 크게 달라진 영역은 <b>${recentDrv.n}</b>(${signed(recentDrv.d)})입니다.` : ''}</li>
+        ${heatShare != null ? `<li>난방비는 계절 영향이 큽니다. ${y-1}년 난방비의 <b>${Math.round(heatShare)}%</b>가 겨울철(12~3월)에 몰렸고, 겨울철 월평균 관리비는 ${won(Math.round(avgOf(winterKeys)))}으로 여름철(6~9월) ${won(Math.round(avgOf(summerKeys)))}보다 약 ${won(Math.round((avgOf(winterKeys) - avgOf(summerKeys)) / 1000) * 1000)} 많았습니다.${m >= 11 ? ' 다가오는 12~3월분은 관리비가 크게 오를 수 있습니다.' : ''}</li>` : ''}
+        ${epY && epP ? `<li>전기료는 여름철 냉방으로 ${epP.i}월분(${y-1}년 ${won(epP.v)})${epY.i === epP.i ? '과 같은 달' : `, 올해는 ${epY.i}월분`}에 가장 높았습니다 (${y}년 ${won(epY.v)}).</li>` : ''}
+      </ul>
+    </div>`;
+}
+
 function setCur(k){ cur = k; tab = pk(k).y; renderAll(); }
 function renderAll(){
   const keys = monthKeys();
@@ -348,7 +453,7 @@ function renderAll(){
   $('#appTitle').textContent = S.title || '우리집 아파트 관리비';
   const sub = document.querySelector('.brand small'); if(sub) sub.textContent = VIEW ? '보기 전용 · 최신 등록 자료' : '월별 관리비 기록 · 비교';
   document.title = S.title || '우리집 관리비';
-  renderHero(); renderStatus(); renderTabs(); renderChart(); renderCompare();
+  renderHero(); renderStatus(); renderTabs(); renderChart(); renderCompare(); renderAnalysis();
 }
 
 /* ---------- editor ---------- */
