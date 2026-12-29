@@ -23,6 +23,15 @@ const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n)
 
 /* ---------- state ---------- */
 let S, MAP = null;
+// 다른 상태로 통째로 바꿀 때(초기화·백업 불러오기): 동기화 시 이 기기의 내용이 우선하도록 시각을 갱신
+function replaceState(next){
+  const now = Date.now(), old = S || {months:{}};
+  next.deleted = Object.assign({}, next.deleted || {});
+  Object.keys(old.months || {}).forEach(k => { if(!next.months[k]) next.deleted[k] = now; });
+  Object.keys(next.months).forEach(k => { next.months[k] = {...next.months[k], updated: now}; delete next.deleted[k]; });
+  next.titleUpdated = now;
+  return next;
+}
 function seedState(){
   const s = {v:1, title:'우리집 아파트 관리비', items:[], months:{}};
   SEED.items.forEach(([n,g]) => s.items.push({name:n, group:g}));
@@ -40,7 +49,7 @@ function load(){
 }
 function save(){
   MAP = null;
-  try { localStorage.setItem(LS, JSON.stringify(S)); return true; }
+  try { localStorage.setItem(LS, JSON.stringify(S)); if(window.Sync) Sync.schedule(); return true; }
   catch(e){ toast('저장 공간에 저장하지 못했습니다: ' + e.message); return false; }
 }
 function guessGroup(n){
@@ -89,6 +98,14 @@ const IDB = {
   del(k){ return this.tx('readwrite', s => s.delete(k)).catch(()=>{}); },
   clear(){ return this.tx('readwrite', s => s.clear()).catch(()=>{}); },
 };
+
+async function getImage(k){
+  const d = await IDB.get(k);
+  if(d) return d;
+  return window.Sync ? await Sync.fetchImage(k) : null;
+}
+const stamp = () => Date.now();
+function tombstone(k){ S.deleted = S.deleted || {}; S.deleted[k] = stamp(); }
 
 /* ---------- UI state ---------- */
 let cur = null, tab = null;
@@ -139,7 +156,7 @@ function renderHero(){
     </div>`;
   el.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { const k = keys[idx + Number(b.dataset.nav)]; if(k) setCur(k); });
   $('#heroEdit').onclick = () => openEditor(cur);
-  const hi = $('#heroImg'); if(hi) hi.onclick = async () => { const d = await IDB.get(cur); d ? openViewer(d) : toast('이미지를 찾을 수 없습니다'); };
+  const hi = $('#heroImg'); if(hi) hi.onclick = async () => { hi.disabled = true; const d = await getImage(cur); hi.disabled = false; d ? openViewer(d) : toast('이미지를 찾을 수 없습니다'); };
 }
 
 /* ---------- status table ---------- */
@@ -453,7 +470,7 @@ async function openEditor(k){
   renderEdGroups(isNew ? {} : {...S.months[k].vals}, prev.vals);
   edMonthChanged();
   $('#editor').classList.add('open'); document.body.style.overflow = 'hidden';
-  if(!isNew && S.months[k].img){ const d = await IDB.get(k); if(d && ED && ED.orig===k) setThumb(d); }
+  if(!isNew && S.months[k].img){ const d = await getImage(k); if(d && ED && ED.orig===k) setThumb(d); }
 }
 function closeEditor(){ $('#editor').classList.remove('open'); document.body.style.overflow = ''; ED = null; }
 function compressImage(file){
@@ -523,9 +540,12 @@ async function saveEditor(){
     } else if(S.months[key] && !orig){ await IDB.del(key); img = null; }
     else if(orig === key) img = img || hadImg;
   } catch(e){ toast('이미지 저장 실패: ' + e.message); img = hadImg ? img : null; }
-  if(orig && orig !== key) delete S.months[orig];
+  const prevImgv = orig && S.months[orig] ? S.months[orig].imgv : undefined;
+  if(orig && orig !== key){ delete S.months[orig]; tombstone(orig); }
+  if(S.deleted) delete S.deleted[key];
   const receipt = parseNum($('#edReceipt').value);
-  S.months[key] = {vals, img: !!img, updated: Date.now(), ...(receipt ? {receipt} : {})};
+  const imgv = img ? (ED.imgChanged ? stamp() : (prevImgv || stamp())) : undefined;
+  S.months[key] = {vals, img: !!img, updated: stamp(), ...(imgv ? {imgv} : {}), ...(receipt ? {receipt} : {})};
   if(save()){ closeEditor(); setCur(key); toast(`${label(key)}분 관리비를 저장했습니다`); }
 }
 
@@ -813,10 +833,10 @@ $('#newName').addEventListener('input', e => { $('#newGroup').value = guessGroup
 $('#edSave').onclick = saveEditor;
 $('#edDelete').onclick = async () => {
   const k = ED.orig; if(!k || !confirm(`${label(k)}분 관리비를 삭제할까요?`)) return;
-  delete S.months[k]; await IDB.del(k);
+  delete S.months[k]; tombstone(k); await IDB.del(k);
   if(save()){ closeEditor(); cur = null; renderAll(); toast('삭제했습니다'); }
 };
-$('#appTitle').onclick = () => { const t = prompt('앱 이름', S.title || ''); if(t && t.trim()){ S.title = t.trim(); save(); renderAll(); } };
+$('#appTitle').onclick = () => { const t = prompt('앱 이름', S.title || ''); if(t && t.trim()){ S.title = t.trim(); S.titleUpdated = stamp(); save(); renderAll(); } };
 
 /* menu */
 $('#btnMenu').onclick = e => { e.stopPropagation(); $('#menu').classList.toggle('open'); };
@@ -825,6 +845,8 @@ $('#menu').addEventListener('click', async e => {
   const act = e.target.dataset.act; if(!act) return;
   $('#menu').classList.remove('open');
   if(act === 'ai'){ openAISettings(); return; }
+  if(act === 'sync'){ if(window.Sync) Sync.open(); return; }
+  if(act === 'syncnow'){ if(window.Sync && Sync.ready()) Sync.run(); else if(window.Sync) Sync.open(); return; }
   if(act === 'export'){
     const images = {};
     for(const k of monthKeys()) if(S.months[k].img){ const d = await IDB.get(k); if(d) images[k] = d; }
@@ -837,7 +859,7 @@ $('#menu').addEventListener('click', async e => {
     $('#importFile').click();
   } else if(act === 'reset'){
     if(!confirm('모든 등록 내역과 영수증 이미지를 지우고 초기 데이터로 되돌릴까요?')) return;
-    S = seedState(); await IDB.clear(); save(); cur = null; tab = null; renderAll(); toast('초기 데이터로 되돌렸습니다');
+    S = replaceState(seedState()); await IDB.clear(); save(); cur = null; tab = null; renderAll(); toast('초기 데이터로 되돌렸습니다');
   }
 });
 $('#importFile').onchange = async e => {
@@ -846,7 +868,7 @@ $('#importFile').onchange = async e => {
     const j = JSON.parse(await f.text());
     if(!j || j.app !== 'aptfee' || !j.state || !j.state.months) throw new Error('관리비 백업 파일이 아닙니다');
     if(!confirm('현재 데이터를 백업 파일 내용으로 바꿀까요?')) return;
-    S = j.state; await IDB.clear();
+    S = replaceState(j.state); await IDB.clear();
     for(const [k,d] of Object.entries(j.images || {})) await IDB.put(k, d);
     save(); cur = null; tab = null; renderAll(); toast('백업을 불러왔습니다');
   } catch(err){ toast('불러오기 실패: ' + err.message); }

@@ -1,0 +1,226 @@
+/* 기기 간 동기화: 비공개 GitHub 저장소에 데이터(JSON)와 영수증 이미지를 저장합니다.
+ * - data/aptfee.json : 관리비 기록 전체 (월별 updated 시각·삭제 표시로 병합)
+ * - receipts/YYYY-MM_<버전>.jpg : 영수증 이미지
+ * 토큰과 저장소 정보는 이 브라우저(localStorage)에만 저장됩니다. */
+'use strict';
+const Sync = (() => {
+  const CK = 'aptfee.sync';
+  const DATA_PATH = 'data/aptfee.json';
+  const IMG_DIR = 'receipts';
+  const API = window.APT_GH_API || 'https://api.github.com';
+  const cfg = () => { try { return JSON.parse(localStorage.getItem(CK)) || {}; } catch(e){ return {}; } };
+  const ready = () => { const c = cfg(); return !!(c.token && c.repo); };
+  let running = false, again = false, timer = null, lastOk = 0, applying = false;
+
+  /* ---------- GitHub API ---------- */
+  async function req(url, opt = {}, c = cfg()){
+    let res;
+    try {
+      res = await fetch(url, {
+        method: opt.method || 'GET', cache: 'no-store',
+        headers: Object.assign({
+          Authorization: `Bearer ${c.token}`,
+          Accept: opt.accept || 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+        }, opt.body ? {'Content-Type': 'application/json'} : {}),
+        body: opt.body ? JSON.stringify(opt.body) : undefined,
+      });
+    } catch(e){ throw new Error('GitHub에 연결하지 못했습니다. 인터넷 연결을 확인하세요.'); }
+    if(res.status === 401) throw new Error('GitHub 토큰이 올바르지 않거나 만료되었습니다.');
+    if(res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0') throw new Error('GitHub 요청 한도를 넘었습니다. 잠시 후 다시 시도하세요.');
+    return res;
+  }
+  const contents = (path, c) => `${API}/repos/${(c || cfg()).repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
+  const b64enc = str => {
+    const bytes = new TextEncoder().encode(str); let bin = '';
+    for(let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  };
+  const b64dec = b64 => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), ch => ch.charCodeAt(0)));
+  const blobToDataURL = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+
+  async function getData(){
+    const res = await req(contents(DATA_PATH));
+    if(res.status === 404) return {state: null, sha: null};
+    if(!res.ok) throw new Error(await errMsg(res, '데이터를 읽지 못했습니다'));
+    const j = await res.json();
+    let text;
+    if(j.content) text = b64dec(j.content);
+    else { // 1MB 초과 파일은 raw로 다시 받기
+      const r2 = await req(contents(DATA_PATH), {accept: 'application/vnd.github.raw+json'});
+      text = await r2.text();
+    }
+    const o = JSON.parse(text);
+    return {state: o.state || null, sha: j.sha};
+  }
+  async function putData(state, sha){
+    const body = {message: `관리비 데이터 동기화 (${new Date().toLocaleString('ko-KR')})`, content: b64enc(JSON.stringify({app: 'aptfee', v: 1, updated: Date.now(), state}, null, 1))};
+    if(sha) body.sha = sha;
+    const res = await req(contents(DATA_PATH), {method: 'PUT', body});
+    if(res.status === 409 || res.status === 422) return false; // 다른 기기가 먼저 저장함 → 다시 병합
+    if(!res.ok) throw new Error(await errMsg(res, '데이터를 저장하지 못했습니다'));
+    return true;
+  }
+  async function errMsg(res, base){
+    let m = ''; try { m = (await res.json()).message || ''; } catch(e){}
+    if(res.status === 404) return '저장소를 찾을 수 없거나 토큰에 이 저장소 권한이 없습니다.';
+    if(res.status === 403) return '토큰에 이 저장소의 Contents 쓰기 권한이 없습니다.';
+    return `${base} (${res.status}${m ? ': ' + m : ''})`;
+  }
+
+  /* ---------- merge ---------- */
+  function merge(L, R){
+    if(!R) return L;
+    const out = {v: 1, items: L.items.map(i => ({...i})), months: {}, deleted: {}};
+    const lt = L.titleUpdated || 0, rt = R.titleUpdated || 0;
+    out.title = rt > lt ? R.title : L.title; out.titleUpdated = Math.max(lt, rt);
+    (R.items || []).forEach(it => { if(it && it.name && !out.items.some(i => i.name === it.name)) out.items.push({name: it.name, group: it.group}); });
+    const Lm = L.months || {}, Rm = R.months || {}, Ld = L.deleted || {}, Rd = R.deleted || {};
+    const keys = new Set([...Object.keys(Lm), ...Object.keys(Rm), ...Object.keys(Ld), ...Object.keys(Rd)]);
+    keys.forEach(k => {
+      const a = Lm[k], b = Rm[k];
+      const best = a && b ? ((b.updated || 0) > (a.updated || 0) ? b : a) : (a || b);
+      const del = Math.max(Ld[k] || 0, Rd[k] || 0);
+      if(best && (best.updated || 0) >= del) out.months[k] = best;
+      else if(del) out.deleted[k] = del;
+    });
+    return out;
+  }
+  const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']'
+    : v && typeof v === 'object' ? '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}'
+    : JSON.stringify(v);
+  const same = (a, b) => canon(a) === canon(b);
+
+  /* ---------- images ---------- */
+  const imgName = (k, m) => `${k}_${m.imgv || 0}.jpg`;
+  async function listImages(){
+    const res = await req(contents(IMG_DIR));
+    if(res.status === 404) return [];
+    if(!res.ok) throw new Error(await errMsg(res, '이미지 목록을 읽지 못했습니다'));
+    const j = await res.json();
+    return Array.isArray(j) ? j.filter(f => f.type === 'file') : [];
+  }
+  async function syncImages(){
+    const remote = await listImages();
+    const have = new Map(remote.map(f => [f.name, f]));
+    const want = new Map();
+    Object.entries(S.months).forEach(([k, m]) => { if(m.img) want.set(imgName(k, m), k); });
+    for(const [name, k] of want){
+      if(have.has(name)) continue;
+      const d = await IDB.get(k);
+      if(!d) continue; // 이 기기에 원본이 없으면 다른 기기가 올림
+      const res = await req(contents(`${IMG_DIR}/${name}`), {method: 'PUT', body: {message: `영수증 이미지 ${k}`, content: d.slice(d.indexOf(',') + 1)}});
+      if(!res.ok && res.status !== 422) throw new Error(await errMsg(res, '이미지를 올리지 못했습니다'));
+    }
+    for(const f of remote){
+      if(want.has(f.name) || !/^\d{4}-\d{2}_\d+\.jpg$/.test(f.name)) continue;
+      const res = await req(contents(`${IMG_DIR}/${f.name}`), {method: 'DELETE', body: {message: `영수증 이미지 삭제 ${f.name}`, sha: f.sha}});
+      if(!res.ok && res.status !== 404 && res.status !== 409 && res.status !== 422) throw new Error(await errMsg(res, '이미지를 정리하지 못했습니다'));
+    }
+  }
+  async function fetchImage(k){
+    if(!ready()) return null;
+    const m = S.months[k]; if(!m || !m.img) return null;
+    try {
+      const res = await req(contents(`${IMG_DIR}/${imgName(k, m)}`), {accept: 'application/vnd.github.raw+json'});
+      if(!res.ok) return null;
+      const d = await blobToDataURL(new Blob([await res.arrayBuffer()], {type: 'image/jpeg'}));
+      IDB.put(k, d).catch(() => {});
+      return d;
+    } catch(e){ return null; }
+  }
+
+  /* ---------- run ---------- */
+  function status(state, text, title){
+    const el = document.getElementById('syncChip'); if(!el) return;
+    el.hidden = !ready();
+    el.dataset.state = state;
+    el.querySelector('span').textContent = text;
+    el.title = title || text;
+  }
+  const hhmm = t => new Date(t).toLocaleTimeString('ko-KR', {hour: '2-digit', minute: '2-digit'});
+  async function run(){
+    if(!ready()) { status('off', ''); return; }
+    if(running){ again = true; return; }
+    running = true; status('busy', '동기화 중…');
+    try {
+      for(let attempt = 0; attempt < 4; attempt++){
+        const {state: remote, sha} = await getData();
+        const merged = merge(S, remote);
+        if(!same(merged, S)){
+          applying = true; S = merged; save(); applying = false;
+          if(!ED) renderAll();
+        }
+        if(remote && same(stripForCompare(remote), stripForCompare(merged))) break; // 이미 같으면 저장 생략
+        if(await putData(merged, sha)) break;
+        if(attempt === 3) throw new Error('다른 기기와 동시에 저장되어 동기화하지 못했습니다. 잠시 후 다시 시도하세요.');
+      }
+      await syncImages();
+      lastOk = Date.now();
+      status('ok', `동기화됨 ${hhmm(lastOk)}`);
+    } catch(e){
+      applying = false;
+      status('err', '동기화 오류', e.message);
+      console.warn('[sync]', e);
+      return {error: e.message};
+    } finally {
+      running = false;
+      if(again){ again = false; setTimeout(run, 300); }
+    }
+    return {ok: true};
+  }
+  const stripForCompare = s => ({title: s.title, titleUpdated: s.titleUpdated || 0, items: s.items, months: s.months, deleted: s.deleted || {}});
+  function schedule(){
+    if(applying || !ready()) return;
+    clearTimeout(timer); status('busy', '동기화 대기…');
+    timer = setTimeout(run, 1500);
+  }
+
+  /* ---------- settings UI ---------- */
+  async function test(c){
+    const res = await req(`${API}/repos/${c.repo}`, {}, c);
+    if(res.status === 404) throw new Error('저장소를 찾을 수 없거나 토큰에 이 저장소 권한이 없습니다.');
+    if(!res.ok) throw new Error(await errMsg(res, '저장소를 확인하지 못했습니다'));
+    const j = await res.json();
+    if(j.permissions && j.permissions.push === false) throw new Error('토큰에 이 저장소의 쓰기 권한이 없습니다.');
+    if(!j.private && !confirm('이 저장소는 공개(public) 저장소입니다. 관리비 기록과 영수증 이미지가 누구에게나 공개됩니다. 계속할까요?')) throw new Error('비공개 저장소를 사용하세요.');
+    return j;
+  }
+  function open(){
+    const c = cfg();
+    $('#syRepo').value = c.repo || 'jihoonslab/saeddm_mng_fee_data';
+    $('#syToken').value = c.token || ''; $('#syToken').type = 'password'; $('#syTokenShow').textContent = '보기';
+    $('#syMsg').className = 'hint'; $('#syMsg').textContent = c.token ? (lastOk ? `마지막 동기화 ${hhmm(lastOk)}` : '') : '';
+    $('#syncSet').classList.add('open');
+  }
+  const close = () => $('#syncSet').classList.remove('open');
+  function wire(){
+    $('#syncSet').addEventListener('click', e => { if(e.target.id === 'syncSet' || e.target.closest('[data-close-sync]')) close(); });
+    $('#syTokenShow').onclick = () => { const t = $('#syToken'); t.type = t.type === 'password' ? 'text' : 'password'; $('#syTokenShow').textContent = t.type === 'password' ? '보기' : '숨기기'; };
+    $('#sySave').onclick = async () => {
+      const repo = $('#syRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$|\/$/g, '');
+      const token = $('#syToken').value.trim(), m = $('#syMsg');
+      if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){ m.className = 'hint warn'; m.textContent = '저장소는 "계정/저장소이름" 형식으로 입력하세요.'; return; }
+      if(!token){ m.className = 'hint warn'; m.textContent = 'GitHub 토큰을 입력하세요.'; return; }
+      m.className = 'hint'; m.textContent = '저장소와 권한을 확인하는 중…';
+      try { await test({repo, token}); }
+      catch(e){ m.className = 'hint warn'; m.textContent = e.message; return; }
+      localStorage.setItem(CK, JSON.stringify({repo, token}));
+      m.textContent = '연결됨 · 데이터를 맞추는 중…';
+      const r = await run();
+      if(r && r.error){ m.className = 'hint warn'; m.textContent = r.error; return; }
+      close(); toast('동기화를 켰습니다. 다른 기기에서도 같은 저장소와 토큰을 입력하세요.');
+    };
+    $('#syOff').onclick = () => {
+      if(!confirm('이 기기의 동기화를 끌까요? (저장소의 데이터와 이 기기의 기록은 그대로 남습니다)')) return;
+      localStorage.removeItem(CK); status('off', ''); close(); toast('이 기기의 동기화를 껐습니다');
+    };
+    $('#syncChip').onclick = () => run();
+    document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && ready() && Date.now() - lastOk > 30000) run(); });
+    window.addEventListener('online', () => { if(ready()) run(); });
+  }
+  return {ready, run, schedule, fetchImage, open, wire, merge, get applying(){ return applying; }};
+})();
+window.Sync = Sync;
+Sync.wire();
+if(Sync.ready()) Sync.run();
