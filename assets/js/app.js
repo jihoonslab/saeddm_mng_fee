@@ -308,7 +308,7 @@ function drawLines(o){
   // 최신 연도 영역 (아래로 갈수록 투명)
   const last = data[data.length-1];
   segs(last).forEach(idx => { s += `<path d="${pathOf(last, idx)}L${X(idx[idx.length-1]).toFixed(1)},${baseY}L${X(idx[0]).toFixed(1)},${baseY}Z" fill="url(#${gid})"/>`; });
-  s += `<line class="xh2" data-xh x1="-50" x2="-50" y1="${M.t}" y2="${baseY}" stroke="${yearColor(latestY)}"/>`;
+  s += `<line class="xh2" data-xh x1="${X(0)}" x2="${X(0)}" y1="${M.t}" y2="${baseY}" stroke="${yearColor(latestY)}" visibility="hidden"/>`;
   // 선: 오래된 연도부터 그려 최신이 위에 오도록
   data.forEach(d => segs(d).forEach(idx => { s += `<path d="${pathOf(d, idx)}" fill="none" stroke="${yearColor(d.y)}" stroke-width="${d.y===latestY ? 2.6 : 2.2}" stroke-linejoin="round" stroke-linecap="round"/>`; }));
   // 마우스/터치 때만 보이는 속이 빈 원
@@ -321,8 +321,8 @@ function drawLines(o){
     i => {
       const rows = data.slice().reverse().filter(d => d.v[i]!=null);
       svg.querySelectorAll('.ring').forEach(p => p.classList.toggle('on', Number(p.dataset.i)===i));
-      if(!rows.length){ xh.setAttribute('x1',-50); xh.setAttribute('x2',-50); return false; }
-      xh.setAttribute('x1', X(i)); xh.setAttribute('x2', X(i));
+      if(!rows.length){ xh.setAttribute('visibility', 'hidden'); return false; }
+      xh.setAttribute('x1', X(i)); xh.setAttribute('x2', X(i)); xh.setAttribute('visibility', 'visible');
       // 배지: 가장 최근 연도의 전년 동월 대비 증감률
       const nw = rows[0], pv = data.find(e => e.y === nw.y-1);
       let badge = '';
@@ -330,7 +330,7 @@ function drawLines(o){
       tip.innerHTML = `<div class="thead"><b>${i+1}월분</b>${badge}</div>` + rows.map(d => `<div class="r"><span><i style="background:${yearColor(d.y)}"></i>${d.y}년</span><em>${fmt(d.v[i])}원</em></div>`).join('');
       return true;
     },
-    () => { xh.setAttribute('x1',-50); xh.setAttribute('x2',-50); svg.querySelectorAll('.ring.on').forEach(p => p.classList.remove('on')); }
+    () => { xh.setAttribute('visibility', 'hidden'); svg.querySelectorAll('.ring.on').forEach(p => p.classList.remove('on')); }
   );
   if(o.legend) o.legend.innerHTML = ys.slice().reverse().map(y => `<span><i style="background:${yearColor(y)}"></i>${y}년</span>`).join('');
 }
