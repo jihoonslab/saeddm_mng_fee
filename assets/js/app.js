@@ -576,7 +576,7 @@ async function geminiFetch(path, key, body, signal){
     const m = (j.error && j.error.message) || res.statusText || String(res.status);
     if((res.status === 400 || res.status === 403) && /api key|API_KEY|permission/i.test(m)) throw new Error('API 키가 올바르지 않습니다. 설정을 확인하세요.');
     if(res.status === 429) throw new Error('Gemini 사용 한도를 넘었습니다. 잠시 후 다시 시도하세요.');
-    if(res.status === 404) throw new Error('선택한 모델을 찾을 수 없습니다. 설정에서 모델을 다시 선택하세요.');
+    if(res.status === 404 || (res.status === 400 && /model/i.test(m) && /not found|not supported|unsupported|deprecated|no longer/i.test(m))){ const e = new Error('선택한 모델을 사용할 수 없습니다. 설정에서 모델을 다시 선택하세요.'); e.code = 'model'; throw e; }
     if(res.status >= 500) throw new Error('Gemini 서버가 혼잡합니다. 잠시 후 다시 시도하세요.');
     throw new Error('Gemini 오류: ' + m);
   }
@@ -608,8 +608,16 @@ async function listModels(key){
 }
 function pickDefaultModel(list, saved){
   if(saved && list.some(m => m.id === saved)) return saved;
-  const flash = list.filter(m => /flash/.test(m.id) && !/lite|preview|exp|\d{3,}$/.test(m.id)).sort((a,b) => b.id.localeCompare(a.id, 'en', {numeric:true}));
-  return (flash[0] || list[0] || {id: DEFAULT_MODEL}).id;
+  const byVer = (a,b) => b.id.localeCompare(a.id, 'en', {numeric:true});
+  const tiers = [
+    m => /flash/.test(m.id) && !/lite|preview|exp|latest|\d{3,}$/.test(m.id),
+    m => /flash-latest$/.test(m.id),
+    m => /flash/.test(m.id) && !/lite|exp/.test(m.id),
+    m => /flash/.test(m.id),
+    m => /pro/.test(m.id) && !/exp/.test(m.id),
+  ];
+  for(const t of tiers){ const f = list.filter(t).sort(byVer); if(f.length) return f[0].id; }
+  return (list[0] || {id: DEFAULT_MODEL}).id;
 }
 function canonicalName(name){
   const n = String(name).replace(/\s/g, '').toLowerCase();
@@ -636,7 +644,22 @@ async function runAI(){
   const my = ED, msg = $('#edAIMsg');
   updateAIBtn(true); msg.className = 'sub'; msg.textContent = 'Gemini가 영수증을 읽고 있습니다…';
   try {
-    const r = await geminiRecognize(ED.img, c);
+    let r;
+    try { r = await geminiRecognize(ED.img, c); }
+    catch(e){
+      if(e.code !== 'model') throw e;
+      // 모델이 없거나 종료된 경우: 사용 가능한 모델을 받아 자동으로 바꾼 뒤 한 번 더 시도
+      msg.textContent = '모델을 사용할 수 없어 다른 모델로 다시 시도합니다…';
+      const list = await listModels(c.key);
+      const next = pickDefaultModel(list.filter(m => m.id !== (c.model || DEFAULT_MODEL)), null);
+      if(!list.length || !next) throw e;
+      Object.assign(c, {model: next, models: list});
+      try { localStorage.setItem(AIK, JSON.stringify(c)); } catch(_){}
+      if(ED !== my) return;
+      msg.textContent = `${next} 모델로 영수증을 읽고 있습니다…`;
+      r = await geminiRecognize(ED.img, c);
+      toast(`AI 모델을 ${next}(으)로 바꿨습니다`);
+    }
     if(ED !== my) return;
     applyAIResult(r);
   } catch(e){
@@ -705,9 +728,16 @@ $('#aiLoad').onclick = async () => {
     m.className = 'hint ok'; m.textContent = `키 확인 완료 · 모델 ${aiModels.length}개`;
   } catch(e){ m.className = 'hint warn'; m.textContent = e.message; }
 };
-$('#aiSave').onclick = () => {
+$('#aiSave').onclick = async () => {
   const key = $('#aiKey').value.trim();
-  const c = {key, model: $('#aiModel').value || DEFAULT_MODEL, auto: $('#aiAuto').checked, models: aiModels || aiCfg().models || null};
+  let models = aiModels || aiCfg().models || null, model = $('#aiModel').value || DEFAULT_MODEL;
+  if(key && !aiModels){
+    // 목록을 불러오지 않고 저장한 경우: 키로 사용 가능한 모델을 확인해 자동 선택
+    const m = $('#aiMsg'); m.className = 'hint'; m.textContent = '키와 모델을 확인하는 중…';
+    try { models = await listModels(key); if(models.length) model = pickDefaultModel(models, model); }
+    catch(e){ m.className = 'hint warn'; m.textContent = e.message; return; }
+  }
+  const c = {key, model, auto: $('#aiAuto').checked, models};
   try { localStorage.setItem(AIK, JSON.stringify(c)); } catch(e){ return toast('설정을 저장하지 못했습니다'); }
   closeAISettings(); updateAIBtn(false); toast(key ? 'AI 인식 설정을 저장했습니다' : 'API 키가 비어 있습니다');
 };
