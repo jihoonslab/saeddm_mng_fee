@@ -1150,6 +1150,7 @@ document.addEventListener('click', e => { if(!e.target.closest('.menu-wrap')) $(
 $('#menu').addEventListener('click', async e => {
   const act = e.target.dataset.act; if(!act) return;
   $('#menu').classList.remove('open');
+  if(act === 'reload'){ hardReload(); return; }
   if(act === 'ai'){ openAISettings(); return; }
   if(act === 'sync' || act === 'connect'){ if(window.Sync) Sync.open(); return; }
   if(act === 'logout'){ if(window.Sync) Sync.logout(); return; }
@@ -1182,42 +1183,77 @@ $('#importFile').onchange = async e => {
 };
 
 // 화면 회전·창 크기 변경 시 차트를 새 폭에 맞춰 다시 그림 (차트가 폭을 붙잡지 않도록 SVG는 100% 폭)
+/* ---------- 앱 버전·자동 업데이트 ----------
+ * 홈 화면 앱(특히 아이폰)은 이전 화면을 오래 붙잡고 있어서, 열릴 때·다시 볼 때 새 버전이 있으면 새로 엽니다. */
+const APP_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '';
+function hardReload(v){
+  // 주소를 바꿔 열어야 저장된 예전 화면 대신 새 화면을 받아옴
+  const u = new URL(location.href); u.searchParams.set('v', v || Date.now()); location.replace(u.toString());
+}
+async function checkUpdate(){
+  if(location.protocol === 'file:' || !APP_VERSION) return;
+  try {
+    const r = await fetch('index.html?t=' + Date.now(), {cache: 'no-store'}); if(!r.ok) return;
+    const m = (await r.text()).match(/name="app-version" content="([^"]+)"/);
+    if(!m || m[1] === APP_VERSION) return;
+    if(sessionStorage.getItem('aptfee.upd') === m[1]) return;      // 같은 버전으로 반복 새로고침 방지
+    if(ED || document.querySelector('.ov.open')) return;           // 입력 중이면 다음 기회에
+    sessionStorage.setItem('aptfee.upd', m[1]);
+    toast('새 버전으로 업데이트합니다'); setTimeout(() => hardReload(m[1]), 700);
+  } catch(e){}
+}
+setTimeout(checkUpdate, 1500);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') checkUpdate(); });
+{ const f = document.querySelector('.foot'); if(f && APP_VERSION) f.insertAdjacentHTML('beforeend', `<div class="ver">버전 ${APP_VERSION}${isStandalone() ? ' · 홈 화면 앱' : ''}</div>`); }
+
 /* ---------- 당겨서 새로고침 (홈 화면 앱 전용) ----------
- * 아이폰·갤럭시에서 홈 화면에 추가한 앱으로 열면 브라우저 기본 '당겨서 새로고침'이 없어서 직접 구현.
+ * 홈 화면에 추가한 앱에는 브라우저 기본 '당겨서 새로고침'이 없어서 직접 구현.
  * 일반 브라우저(Safari·Chrome)에서는 기본 기능과 겹치지 않도록 켜지 않습니다. */
+function isStandalone(){
+  const mq = q => window.matchMedia && matchMedia(q).matches;
+  return navigator.standalone === true || mq('(display-mode: standalone)') || mq('(display-mode: fullscreen)') || mq('(display-mode: minimal-ui)');
+}
 (function pullToRefresh(){
-  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-  if(!standalone || !('ontouchstart' in window)) return;
+  if(!isStandalone() || !(('ontouchstart' in window) || navigator.maxTouchPoints > 0)) return;
   document.documentElement.classList.add('standalone');
   const el = document.createElement('div');
   el.className = 'ptr'; el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = '<div class="ptr-c"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></div>';
+  el.innerHTML = '<div class="ptr-c"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></div><span class="ptr-t">당겨서 새로고침</span>';
   document.body.appendChild(el);
-  const TH = 70, MAX = 110;
+  const txt = el.querySelector('.ptr-t'), path = el.querySelector('path');
+  const TH = 70, MAX = 120;
   let y0 = null, dist = 0, busy = false;
+  const top = () => (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0) <= 0;
   const blocked = () => busy || document.querySelector('.ov.open, .viewer.open, .menu.open');
-  const show = d => { el.style.transform = `translate(-50%, ${d}px)`; el.style.opacity = Math.min(1, d / TH); el.classList.toggle('ready', d >= TH); };
+  const show = d => {
+    el.style.transform = `translate(-50%, ${d}px)`; el.style.opacity = Math.min(1, d / (TH * 0.6));
+    const ready = d >= TH; el.classList.toggle('ready', ready);
+    if(!busy) txt.textContent = ready ? '놓으면 새로고침' : '당겨서 새로고침';
+  };
   const reset = () => { el.classList.add('anim'); dist = 0; show(0); setTimeout(() => el.classList.remove('anim'), 250); };
-  window.addEventListener('touchstart', e => {
-    y0 = (blocked() || window.scrollY > 0 || e.touches.length !== 1) ? null : e.touches[0].clientY; dist = 0;
-  }, {passive: true});
-  window.addEventListener('touchmove', e => {
+  const opt = {passive: false, capture: true};
+  document.addEventListener('touchstart', e => {
+    y0 = (blocked() || !top() || e.touches.length !== 1) ? null : e.touches[0].clientY; dist = 0;
+  }, {passive: true, capture: true});
+  document.addEventListener('touchmove', e => {
     if(y0 == null) return;
     const dy = e.touches[0].clientY - y0;
-    if(dy <= 0 || window.scrollY > 0){ if(dist) reset(); y0 = null; return; }
+    if(dy <= 0){ if(dist) reset(); return; }
+    if(!top() && dist === 0){ y0 = null; return; }
     dist = Math.min(MAX, dy * 0.5);
     if(e.cancelable) e.preventDefault();   // 화면 전체가 출렁이지 않도록
     show(dist);
-  }, {passive: false});
+  }, opt);
   const end = () => {
     if(y0 == null) return; y0 = null;
     if(dist >= TH){
-      busy = true; el.querySelector('path').setAttribute('d', 'M21 12a9 9 0 1 1-3-6.7M21 4v5h-5'); el.classList.add('anim', 'spin'); show(TH);
-      setTimeout(() => location.reload(), 400);
+      busy = true; path.setAttribute('d', 'M21 12a9 9 0 1 1-3-6.7M21 4v5h-5'); txt.textContent = '새로고침 중…';
+      el.classList.add('anim', 'spin'); show(TH);
+      setTimeout(() => hardReload(), 450);
     } else reset();
   };
-  window.addEventListener('touchend', end);
-  window.addEventListener('touchcancel', () => { if(y0 != null){ y0 = null; reset(); } });
+  document.addEventListener('touchend', end, {capture: true});
+  document.addEventListener('touchcancel', () => { if(y0 != null){ y0 = null; reset(); } }, {capture: true});
 })();
 
 let rT, lastW = 0;

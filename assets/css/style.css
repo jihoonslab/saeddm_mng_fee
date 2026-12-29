@@ -401,9 +401,11 @@ body:not(.view-only) [data-role="viewer"]{display:none!important}
 
 /* 당겨서 새로고침 (홈 화면 앱) */
 html.standalone,html.standalone body{overscroll-behavior-y:none}
-.ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) - 48px);transform:translate(-50%,0);z-index:90;opacity:0;pointer-events:none}
+.ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) - 76px);display:flex;flex-direction:column;align-items:center;gap:6px;transform:translate(-50%,0);z-index:90;opacity:0;pointer-events:none}
 .ptr.anim{transition:transform .22s ease,opacity .22s ease}
 .ptr-c{width:40px;height:40px;border-radius:50%;background:var(--surface);box-shadow:0 4px 16px rgba(30,35,70,.18),inset 0 0 0 1px var(--line);display:grid;place-items:center;color:var(--accent)}
 .ptr svg{transition:transform .2s ease}
 .ptr.ready svg{transform:rotate(180deg)}
 .ptr.spin svg{transform:none;animation:spin .8s linear infinite}
+.ptr-t{font-size:12px;font-weight:600;color:var(--text2);background:var(--surface);padding:3px 10px;border-radius:99px;box-shadow:0 2px 8px rgba(30,35,70,.12);white-space:nowrap}
+.foot .ver{margin-top:4px;font-size:11px;opacity:.8}
