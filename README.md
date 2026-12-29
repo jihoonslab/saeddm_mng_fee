@@ -3,7 +3,7 @@
 매월 아파트 관리비를 기록하고 지난달·작년 같은 달과 비교하는 웹 미니앱입니다.
 영수증 사진을 올리면 Gemini가 항목별 금액을 읽어 자동으로 채워 줍니다.
 
-**바로 사용:** https://tychejay.github.io/saeddm_mng_fee/
+**바로 사용:** https://jihoonslab.github.io/saeddm_mng_fee/
 
 ## 주요 기능
 
