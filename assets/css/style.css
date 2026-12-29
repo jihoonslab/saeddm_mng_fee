@@ -375,3 +375,9 @@ body:not(.view-only) [data-role="viewer"]{display:none!important}
   .agrow{grid-template-columns:84px 1fr 96px;gap:8px}
   .agrow .av{display:none}
 }
+
+.ahead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.ahist{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 14px}
+.ahist .sub{margin-right:2px}
+.achip{border:0;border-radius:99px;padding:5px 11px;font-size:12.5px;font-weight:600;background:var(--surface2);color:var(--text2)}
+.achip.on{background:var(--accent);color:var(--accent-ink)}

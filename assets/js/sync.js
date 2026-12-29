@@ -84,6 +84,10 @@ const Sync = (() => {
       if(best && (best.updated || 0) >= del) out.months[k] = best;
       else if(del) out.deleted[k] = del;
     });
+    // 저장된 종합 분석: 월별로 더 나중에 만든 것을 남기고, 지워진 달의 분석은 버림
+    const La = L.analyses || {}, Ra = R.analyses || {};
+    const ak = new Set([...Object.keys(La), ...Object.keys(Ra)]);
+    if(ak.size){ out.analyses = {}; ak.forEach(k => { if(!out.months[k]) return; const a = La[k], b = Ra[k]; out.analyses[k] = a && b ? ((b.at || 0) > (a.at || 0) ? b : a) : (a || b); }); }
     return out;
   }
   const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']'
@@ -174,7 +178,7 @@ const Sync = (() => {
     }
     return {ok: true};
   }
-  const stripForCompare = s => ({title: s.title, titleUpdated: s.titleUpdated || 0, items: s.items, months: s.months, deleted: s.deleted || {}});
+  const stripForCompare = s => ({title: s.title, titleUpdated: s.titleUpdated || 0, items: s.items, months: s.months, deleted: s.deleted || {}, analyses: s.analyses || {}});
   function schedule(){
     if(applying || !ready()) return;
     clearTimeout(timer); status('busy', '동기화 대기…');
@@ -191,7 +195,7 @@ const Sync = (() => {
   function snapshot(st){
     const months = {};
     Object.keys(st.months).sort().forEach(k => { const m = st.months[k]; months[k] = {vals: m.vals, ...(m.receipt ? {receipt: m.receipt} : {}), ...(m.updated ? {updated: m.updated} : {})}; });
-    return {title: st.title, titleUpdated: st.titleUpdated || 0, items: st.items.map(i => ({name: i.name, group: i.group})), months, deleted: st.deleted || {}};
+    return {title: st.title, titleUpdated: st.titleUpdated || 0, items: st.items.map(i => ({name: i.name, group: i.group})), months, deleted: st.deleted || {}, ...(st.analyses ? {analyses: st.analyses} : {})};
   }
   async function publish(){
     const c = cfg(), repo = pubRepo(c);
