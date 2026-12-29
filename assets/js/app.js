@@ -181,7 +181,7 @@ function renderHero(){
 /* ---------- status table ---------- */
 function renderStatus(){
   const el = $('#statusCard');
-  if(!cur){ el.innerHTML = '<h3>관리비 현황</h3><p class="sub">데이터 없음</p>'; return; }
+  if(!cur){ el.innerHTML = '<h3>세부 관리비 현황</h3><p class="sub">데이터 없음</p>'; return; }
   const p = shift(cur,-1), y = shift(cur,-12);
   const sm = summary(cur), pm = summary(p), ym = summary(y);
   const extra = Object.keys(S.months[cur].vals).filter(n => !S.items.some(i=>i.name===n));
@@ -197,7 +197,7 @@ function renderStatus(){
     rows += '<tr class="gap"><td colspan="4"></td></tr>';
   });
   rows += `<tr class="tot"><td>합계</td><td>${fmt(sm.total)}</td>${dcell(sm.total, pm&&pm.total)}${dcell(sm.total, ym&&ym.total)}</tr>`;
-  el.innerHTML = `<div class="card-head"><h3>${shortLabel(cur)} 관리비 현황</h3><span class="sub">단위: 원 · 증가 <span style="color:var(--up)">+</span> / 감소 <span style="color:var(--down)">−</span></span></div>
+  el.innerHTML = `<div class="card-head"><h3>${label(cur)} 세부 관리비 현황</h3><span class="sub">단위: 원 · 증가 <span style="color:var(--up)">+</span> / 감소 <span style="color:var(--down)">−</span></span></div>
     <table class="tbl"><thead><tr><th>항목</th><th>당월</th><th>전월대비<br><span style="font-weight:500">${shortLabel(p)}</span></th><th>전년동월<br><span style="font-weight:500">${shortLabel(y)}</span></th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
@@ -244,7 +244,7 @@ function drawBars(year){
   const totals = monthKeys().map(k => summary(k).total);
   const top = Math.max(...totals, 1) * 1.03;
   const Y = v => M.t + ph - v/top*ph, slot = pw/12;
-  const bw = Math.max(12, Math.min(72, slot * .8)), gap = small ? 3 : 4, rad = small ? 5 : 8;
+  const bw = Math.max(12, Math.min(72, slot * .8)), gap = small ? 2 : 2.5, rad = small ? 5 : 8;
   let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="${year}년 월별 관리비 누적 막대 차트">`;
   for(let i=0;i<12;i++){
     const k = mk(year, i+1), cx = M.l + slot*i + slot/2, isCur = k===cur;
