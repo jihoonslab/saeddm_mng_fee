@@ -284,7 +284,7 @@ function drawBars(year){
 }
 function drawLines(o){
   // 월별 관리비 현황(연도별 비교): 직선 꺾은선 + 최신 연도 그라데이션 영역, 월마다 세로 점선,
-  // 마우스/터치 시 세로 기준선과 속이 빈 원 표시. 세로축은 값이 없는 0~15만 구간을 잘라 표시.
+  // 마우스/터치 시 세로 기준선과 속이 빈 원 표시. 세로축 숫자 없이, 값이 없는 0~15만 구간은 잘라서 그림.
   const wrap = o.wrap, W = Math.max(280, wrap.clientWidth), small = W < 520, H = small ? 270 : 330;
   const ys = years(), latestY = ys[ys.length-1];
   const data = ys.map(y => ({y, v: Array.from({length:12}, (_,i) => { const s = summary(mk(y,i+1)); return s ? s.total : null; })}));
@@ -293,10 +293,9 @@ function drawLines(o){
   const step = 50000;
   const CUT = 150000;                                  // 이 아래는 잘라서 표시
   const lo = mn >= CUT + step*0.2 ? CUT : Math.max(0, Math.floor(mn*0.9/step)*step);
-  const broken = lo > 0;
   const hi = Math.ceil(mx*1.04/step)*step;
-  const BREAK = broken ? 32 : 0;                       // 잘림 표시 공간
-  const M = {l: small ? 38 : 46, r: small ? 10 : 14, t: 12, b: 28}, pw = W-M.l-M.r, ph = H-M.t-M.b-BREAK;
+  const BREAK = 0;
+  const M = {l: small ? 8 : 12, r: small ? 8 : 12, t: 12, b: 28}, pw = W-M.l-M.r, ph = H-M.t-M.b-BREAK;
   const X = i => M.l + 6 + (pw-12)*i/11, Y = v => M.t + ph - (Math.max(v, lo)-lo)/(hi-lo)*ph;
   const baseY = M.t + ph + BREAK;                     // 0 기준선 위치
   const segs = d => { const out = []; let c = null; d.v.forEach((v,i) => { if(v==null){ c = null; return; } if(!c){ c = []; out.push(c); } c.push(i); }); return out; };
@@ -306,15 +305,6 @@ function drawLines(o){
     <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${yearColor(latestY)}" stop-opacity=".32"/><stop offset="1" stop-color="${yearColor(latestY)}" stop-opacity="0"/></linearGradient></defs>`;
   // 월별 세로 점선 + 월 이름
   for(let i=0;i<12;i++) s += `<line class="vgrid" x1="${X(i)}" x2="${X(i)}" y1="${M.t}" y2="${baseY}"/><text class="ax" x="${X(i)}" y="${H-8}" text-anchor="middle">${i+1}${W<420?'':'월'}</text>`;
-  // 세로축 눈금 (15만부터), 0과 잘림 표시
-  for(let v=lo; v<=hi+1; v+=step) s += `<text class="ax" x="${M.l-10}" y="${Y(v)+4}" text-anchor="end">${man(v)}</text>`;
-  if(broken){
-    // 15만과 0 사이에 물결(≈) 모양 잘림 표시
-    const yb = M.t + ph + BREAK/2, cx = M.l - 19, w = 8;
-    s += `<text class="ax" x="${M.l-10}" y="${baseY+4}" text-anchor="end">0</text>`;
-    const wave = dy => `M${cx-w},${yb+dy} q${w/2},-4 ${w},0 t${w},0`;
-    s += `<g class="axbreak"><path d="${wave(-3)}"/><path d="${wave(3)}"/></g>`;
-  }
   // 최신 연도 영역 (아래로 갈수록 투명)
   const last = data[data.length-1];
   segs(last).forEach(idx => { s += `<path d="${pathOf(last, idx)}L${X(idx[idx.length-1]).toFixed(1)},${baseY}L${X(idx[0]).toFixed(1)},${baseY}Z" fill="url(#${gid})"/>`; });
