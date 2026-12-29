@@ -81,8 +81,7 @@
   --hero:linear-gradient(135deg,#eef0ff 0%,#fbeff5 55%,#eaf7f7 100%);
   --shadow:0 1px 2px rgba(30,35,70,.04),0 10px 30px rgba(30,35,70,.06);
   --radius:20px;
-  --yr0:#ec8a5e; --yr1:#74b865; --yr2:#9ea3b8; --yr3:#c6c9d6;
-  --yr0a:#fbe0d2; --yr1a:#dcefd4; --yr2a:#e2e4eb; --yr3a:#eef0f4;
+  --yr0:#4f5ae8; --yr1:#e0529c; --yr2:#d99a1e; --yr3:#a3a8bb; /* 연도 색: 최신 → 오래된 순 */
   --font:'Pretendard','PretendardVariable',-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","맑은 고딕","Noto Sans KR",system-ui,sans-serif;
 }
 @media (prefers-color-scheme:dark){
@@ -95,8 +94,7 @@
     --up:#ff8597; --down:#86a9ff; --up-soft:rgba(255,133,151,.12); --down-soft:rgba(134,169,255,.12);
     --hero:linear-gradient(135deg,#242849 0%,#2b2338 55%,#1c2f35 100%);
     --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.25);
-    --yr0:#f29a70; --yr1:#82c473; --yr2:#868ba3; --yr3:#5c6180;
-    --yr0a:#4a3534; --yr1a:#2e4034; --yr2a:#2c2f43; --yr3a:#25283b;
+    --yr0:#757ef2; --yr1:#e3609f; --yr2:#c9911f; --yr3:#6b7090;
   }
 }
 *{box-sizing:border-box}
@@ -216,6 +214,18 @@ input,select,textarea{font:inherit;color:inherit}
 .chart .vlbl.sm{font-size:10px}
 .chart .xh{visibility:hidden}
 .chart .xh.on{visibility:visible}
+.chart .vgrid{stroke:var(--line2);stroke-width:1;stroke-dasharray:4 5}
+.chart .xh2{stroke-width:1.6}
+.chart .axbreak path{fill:none;stroke:var(--text3);stroke-width:1.4;stroke-linecap:round}
+.chart .ring{opacity:0;transition:opacity .12s}
+.chart .ring.on{opacity:1}
+.cmp-legend{justify-content:flex-end;margin:10px 0 0}
+.cmp-legend i{border-radius:50%;width:11px;height:11px}
+.tip .thead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.tip .thead b{margin:0;font-size:13.5px}
+.tbadge{font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:7px;background:var(--surface2);color:var(--text2);white-space:nowrap}
+.tbadge.up{background:var(--up-soft);color:var(--up)}
+.tbadge.down{background:var(--down-soft);color:var(--down)}
 .chart .lbl{font-size:11.5px;font-weight:700;fill:var(--text2)}
 .tip{position:absolute;pointer-events:none;border-radius:14px;padding:10px 12px;font-size:12.5px;min-width:160px;z-index:5;display:none;
   /* 글래스모피즘: 반투명 + 배경 흐림 + 밝은 테두리 */

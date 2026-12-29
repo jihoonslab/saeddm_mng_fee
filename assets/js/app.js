@@ -283,77 +283,64 @@ function drawBars(year){
   $('#stats').innerHTML = ks.length ? `<span>${year}년 누계 <b>${fmt(sum)}원</b></span><span>월평균 <b>${fmt(sum/ks.length)}원</b> (${ks.length}개월)</span><span>최고 <b>${pk(hy.k).m}월 ${fmt(hy.t)}원</b></span>` : '';
 }
 function drawLines(o){
-  o = o || {wrap: $('#chart'), legend: $('#legend'), stats: $('#stats')};
-  const wrap = o.wrap, W = Math.max(280, wrap.clientWidth), H = W < 520 ? (o.labels ? 280 : 250) : (o.labels ? 340 : 310);
-  const narrow = W < 560;
-  const ys = years(), M = {l:40, r:o.labels?14:42, t:o.labels?28:14, b:26}, pw = W-M.l-M.r, ph = H-M.t-M.b;
+  // 월별 관리비 현황(연도별 비교): 직선 꺾은선 + 최신 연도 그라데이션 영역, 월마다 세로 점선,
+  // 마우스/터치 시 세로 기준선과 속이 빈 원 표시. 세로축은 값이 없는 0~15만 구간을 잘라 표시.
+  const wrap = o.wrap, W = Math.max(280, wrap.clientWidth), small = W < 520, H = small ? 270 : 330;
+  const ys = years(), latestY = ys[ys.length-1];
   const data = ys.map(y => ({y, v: Array.from({length:12}, (_,i) => { const s = summary(mk(y,i+1)); return s ? s.total : null; })}));
   const flat = data.flatMap(d => d.v).filter(v => v != null);
-  const mx = Math.max(...flat, 1), mn = Math.min(...flat, 0);
-  let lo, hi, step;
-  if(o.area){ step = niceStep(mx, 4); if(mx/(step/2) <= 8) step /= 2; lo = 0; hi = Math.ceil(mx*1.08/step)*step; }
-  else { step = niceStep(mx - mn*0.8 || mx, 4); lo = Math.max(0, Math.floor(mn*0.9/step)*step); hi = Math.ceil(mx/step)*step; }
-  const X = i => M.l + 8 + (pw-16)*i/11, Y = v => M.t + ph - (v-lo)/(hi-lo)*ph;
-  const latestY = ys[ys.length-1];
-  const segs = d => { const out = []; let cur = null; d.v.forEach((v,i) => { if(v==null){ cur = null; return; } if(!cur){ cur = []; out.push(cur); } cur.push(i); }); return out; };
-  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="연도별 월 관리비 비교 차트">`;
-  for(let v=lo; v<=hi+1; v+=step) s += `<line class="${v===lo?'base':'grid'}" x1="${M.l}" x2="${W-M.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${M.l-6}" y="${Y(v)+4}" text-anchor="end">${man(v)}</text>`;
-  for(let i=0;i<12;i++) s += `<text class="ax" x="${X(i)}" y="${H-8}" text-anchor="middle">${i+1}${W<420?'':'월'}</text>`;
-  if(o.area){
-    data.slice().reverse().forEach(d => {
-      const c = yearColor(d.y).replace(')', 'a)');
-      segs(d).forEach(idx => {
-        const p = idx.map((i,j) => `${j?'L':'M'}${X(i).toFixed(1)},${Y(d.v[i]).toFixed(1)}`).join('');
-        s += `<path d="${p}L${X(idx[idx.length-1]).toFixed(1)},${Y(lo)}L${X(idx[0]).toFixed(1)},${Y(lo)}Z" fill="${c}"/>`;
-      });
-    });
+  const mx = Math.max(...flat, 1), mn = Math.min(...flat, mx);
+  const step = 50000;
+  const CUT = 150000;                                  // 이 아래는 잘라서 표시
+  const lo = mn >= CUT + step*0.2 ? CUT : Math.max(0, Math.floor(mn*0.9/step)*step);
+  const broken = lo > 0;
+  const hi = Math.ceil(mx*1.04/step)*step;
+  const BREAK = broken ? 32 : 0;                       // 잘림 표시 공간
+  const M = {l: small ? 38 : 46, r: small ? 10 : 14, t: 12, b: 28}, pw = W-M.l-M.r, ph = H-M.t-M.b-BREAK;
+  const X = i => M.l + 6 + (pw-12)*i/11, Y = v => M.t + ph - (Math.max(v, lo)-lo)/(hi-lo)*ph;
+  const baseY = M.t + ph + BREAK;                     // 0 기준선 위치
+  const segs = d => { const out = []; let c = null; d.v.forEach((v,i) => { if(v==null){ c = null; return; } if(!c){ c = []; out.push(c); } c.push(i); }); return out; };
+  const pathOf = (d, idx) => idx.map((i,j) => `${j?'L':'M'}${X(i).toFixed(1)},${Y(d.v[i]).toFixed(1)}`).join('');
+  const gid = 'cmpFill' + Math.random().toString(36).slice(2,7);
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="연도별 월 관리비 비교 차트">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${yearColor(latestY)}" stop-opacity=".32"/><stop offset="1" stop-color="${yearColor(latestY)}" stop-opacity="0"/></linearGradient></defs>`;
+  // 월별 세로 점선 + 월 이름
+  for(let i=0;i<12;i++) s += `<line class="vgrid" x1="${X(i)}" x2="${X(i)}" y1="${M.t}" y2="${baseY}"/><text class="ax" x="${X(i)}" y="${H-8}" text-anchor="middle">${i+1}${W<420?'':'월'}</text>`;
+  // 세로축 눈금 (15만부터), 0과 잘림 표시
+  for(let v=lo; v<=hi+1; v+=step) s += `<text class="ax" x="${M.l-10}" y="${Y(v)+4}" text-anchor="end">${man(v)}</text>`;
+  if(broken){
+    // 15만과 0 사이에 물결(≈) 모양 잘림 표시
+    const yb = M.t + ph + BREAK/2, cx = M.l - 19, w = 8;
+    s += `<text class="ax" x="${M.l-10}" y="${baseY+4}" text-anchor="end">0</text>`;
+    const wave = dy => `M${cx-w},${yb+dy} q${w/2},-4 ${w},0 t${w},0`;
+    s += `<g class="axbreak"><path d="${wave(-3)}"/><path d="${wave(3)}"/></g>`;
   }
-  s += `<line class="xh" data-xh y1="${M.t}" y2="${M.t+ph}" x1="-10" x2="-10"/>`;
-  data.forEach(d => {
-    const c = yearColor(d.y), w = d.y===latestY ? (o.area?3:2.5) : 2;
-    segs(d).forEach(idx => {
-      const p = idx.map((i,j) => `${j?'L':'M'}${X(i).toFixed(1)},${Y(d.v[i]).toFixed(1)}`).join('');
-      s += `<path d="${p}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
-    });
-  });
-  data.forEach(d => {
-    const c = yearColor(d.y), r0 = d.y===latestY && o.area ? 4.5 : 3.5;
-    d.v.forEach((v,i) => { if(v!=null) s += `<circle class="pt" data-i="${i}" data-r="${r0}" cx="${X(i)}" cy="${Y(v)}" r="${r0}" fill="${c}" stroke="var(--surface)" stroke-width="2"/>`; });
-    if(!o.labels){ let li = -1; d.v.forEach((v,i)=>{ if(v!=null) li=i; }); if(li>=0) s += `<text class="lbl" x="${X(li)+8}" y="${Y(d.v[li])+4}">${d.y}</text>`; }
-  });
-  if(o.labels){
-    const d = data[data.length-1], placed = [], cw = narrow ? 5.6 : 6.4;
-    d.v.forEach((v,i) => { if(v==null) return;
-      const others = data.slice(0,-1).map(e => e.v[i]).filter(x => x!=null);
-      const below = others.length && others.every(x => x > v) && Y(v) + 18 < M.t + ph;
-      const t = narrow ? (v/10000).toFixed(1) : fmt(v);
-      const w = t.length*cw + 4; let y = below ? Y(v)+17 : Y(v)-9;
-      const hit = yy => placed.some(b => Math.abs(b.x - X(i)) < (b.w + w)/2 && Math.abs(b.y - yy) < 13);
-      const tries = below ? [y, y+12] : [y, y-12, y-24];
-      y = tries.find(t => !hit(t) && t > 10);
-      if(y == null) return;
-      placed.push({x:X(i), y, w});
-      s += `<text class="vlbl${narrow?' sm':''}" x="${X(i)}" y="${y}" text-anchor="middle">${t}</text>`;
-    });
-  }
+  // 최신 연도 영역 (아래로 갈수록 투명)
+  const last = data[data.length-1];
+  segs(last).forEach(idx => { s += `<path d="${pathOf(last, idx)}L${X(idx[idx.length-1]).toFixed(1)},${baseY}L${X(idx[0]).toFixed(1)},${baseY}Z" fill="url(#${gid})"/>`; });
+  s += `<line class="xh2" data-xh x1="-50" x2="-50" y1="${M.t}" y2="${baseY}" stroke="${yearColor(latestY)}"/>`;
+  // 선: 오래된 연도부터 그려 최신이 위에 오도록
+  data.forEach(d => segs(d).forEach(idx => { s += `<path d="${pathOf(d, idx)}" fill="none" stroke="${yearColor(d.y)}" stroke-width="${d.y===latestY ? 2.6 : 2.2}" stroke-linejoin="round" stroke-linecap="round"/>`; }));
+  // 마우스/터치 때만 보이는 속이 빈 원
+  data.forEach(d => d.v.forEach((v,i) => { if(v!=null) s += `<circle class="ring" data-i="${i}" cx="${X(i)}" cy="${Y(v)}" r="6" fill="var(--surface)" stroke="${yearColor(d.y)}" stroke-width="2.5"/>`; }));
   s += `</svg><div class="tip"></div>`;
   wrap.innerHTML = s;
   const svg = wrap.querySelector('svg'), tip = wrap.querySelector('.tip'), xh = svg.querySelector('[data-xh]');
-  const pickI = x => { const i = Math.round((x - M.l - 8)/((pw-16)/11)); return i>=0 && i<12 ? i : null; };
+  const pickI = x => { const i = Math.round((x - M.l - 6)/((pw-12)/11)); return i>=0 && i<12 ? i : null; };
   bindHover(svg, wrap, tip, pickI,
     i => {
-      xh.setAttribute('x1', X(i)); xh.setAttribute('x2', X(i)); xh.classList.add('on');
-      svg.querySelectorAll('.pt').forEach(p => p.setAttribute('r', Number(p.dataset.i)===i ? Number(p.dataset.r)+2 : p.dataset.r));
       const rows = data.slice().reverse().filter(d => d.v[i]!=null);
-      if(!rows.length) return false;
-      tip.innerHTML = `<b>${i+1}월분 관리비</b>` + rows.map(d => {
-        const prev = data.find(e => e.y===d.y-1);
-        return `<div class="r"><span><i style="background:${yearColor(d.y)}"></i>${d.y}년</span><em>${fmt(d.v[i])}</em></div>` +
-          (prev && prev.v[i]!=null ? `<div class="r" style="padding-left:16px;font-size:11.5px"><span>전년 대비</span>${deltaHTML(d.v[i], prev.v[i], true)}</div>` : '');
-      }).join('') + (o.pick ? `<div class="r" style="color:var(--text3);font-size:11px;margin-top:4px">점을 누르면 해당 월로 이동</div>` : '');
+      svg.querySelectorAll('.ring').forEach(p => p.classList.toggle('on', Number(p.dataset.i)===i));
+      if(!rows.length){ xh.setAttribute('x1',-50); xh.setAttribute('x2',-50); return false; }
+      xh.setAttribute('x1', X(i)); xh.setAttribute('x2', X(i));
+      // 배지: 가장 최근 연도의 전년 동월 대비 증감률
+      const nw = rows[0], pv = data.find(e => e.y === nw.y-1);
+      let badge = '';
+      if(pv && pv.v[i]){ const p = (nw.v[i]-pv.v[i])/pv.v[i]*100, up = p > 0; badge = `<span class="tbadge ${up?'up':p<0?'down':''}" title="${nw.y}년 전년 동월 대비">${up?'↗':p<0?'↘':'→'} ${Math.abs(p).toFixed(1)}%</span>`; }
+      tip.innerHTML = `<div class="thead"><b>${i+1}월분</b>${badge}</div>` + rows.map(d => `<div class="r"><span><i style="background:${yearColor(d.y)}"></i>${d.y}년</span><em>${fmt(d.v[i])}원</em></div>`).join('');
       return true;
     },
-    () => { xh.classList.remove('on'); svg.querySelectorAll('.pt').forEach(p => p.setAttribute('r', p.dataset.r)); }
+    () => { xh.setAttribute('x1',-50); xh.setAttribute('x2',-50); svg.querySelectorAll('.ring.on').forEach(p => p.classList.remove('on')); }
   );
   if(o.pick) svg.addEventListener('click', e => {
     const r = svg.getBoundingClientRect(), sx = r.width ? svg.viewBox.baseVal.width / r.width : 1, sy = r.height ? svg.viewBox.baseVal.height / r.height : 1;
@@ -362,8 +349,7 @@ function drawLines(o){
     const c = data.filter(d => d.v[i]!=null).sort((a,b) => Math.abs(Y(a.v[i])-py) - Math.abs(Y(b.v[i])-py))[0];
     if(c && Math.abs(Y(c.v[i]) - py) < 28){ setCur(mk(c.y, i+1)); window.scrollTo({top:0, behavior:'smooth'}); }
   });
-  if(o.legend) o.legend.innerHTML = ys.map(y => `<span><i class="ln" style="background:${yearColor(y)}"></i>${y}년</span>`).join('');
-  if(o.stats) o.stats.innerHTML = ys.slice().reverse().map(y => { const ks = monthKeys().filter(k=>pk(k).y===y), t = ks.reduce((a,k)=>a+summary(k).total,0); return `<span>${y}년 월평균 <b>${fmt(t/ks.length)}원</b> <span class="sub">(${ks.length}개월)</span></span>`; }).join('');
+  if(o.legend) o.legend.innerHTML = ys.slice().reverse().map(y => `<span><i style="background:${yearColor(y)}"></i>${y}년</span>`).join('');
 }
 
 /* ---------- year compare (area) ---------- */
