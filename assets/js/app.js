@@ -223,19 +223,33 @@ function tipPos(tip, wrap, px, py){
   let top = py - th/2; top = Math.max(-10, Math.min(top, wrap.clientHeight - th));
   tip.style.left = left + 'px'; tip.style.top = top + 'px';
 }
-function bindHover(svg, wrap, tip, pick, show, clear){
-  let lastI = -1;
+// anchor(i): 해당 월 툴팁을 띄울 기준점(viewBox 좌표). select(i)로 선택 월을 미리 표시하고,
+// 마우스가 차트를 벗어나면 다시 선택 월로 돌아갑니다.
+function bindHover(svg, wrap, tip, pick, show, clear, anchor){
+  let lastI = -1, defI = null;
+  const place = i => {
+    const a = anchor && anchor(i); if(!a) return;
+    const r = svg.getBoundingClientRect(), k = r.width ? r.width / svg.viewBox.baseVal.width : 1;
+    tipPos(tip, wrap, a.x * k, a.y * k);
+  };
+  const select = i => {
+    defI = i; if(i == null) return;
+    lastI = i;
+    if(show(i)) place(i); else { tip.style.display = 'none'; lastI = -1; }
+  };
+  const reset = () => { tip.style.display = 'none'; clear(); lastI = -1; if(defI != null) select(defI); };
   const move = e => {
     const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const sx = r.width ? svg.viewBox.baseVal.width / r.width : 1; // 화면 크기가 바뀌는 중에도 정확히 고르도록
     const i = pick(x * sx);
-    if(i == null){ if(e.pointerType==='mouse'){ tip.style.display='none'; clear(); lastI=-1; } return; }
+    if(i == null){ if(e.pointerType==='mouse') reset(); return; }
     if(i !== lastI){ lastI = i; if(!show(i)){ tip.style.display='none'; return; } }
     if(tip.style.display !== 'none' || i===lastI) tipPos(tip, wrap, x, y);
   };
   svg.addEventListener('pointermove', move);
   svg.addEventListener('pointerdown', move);
-  svg.addEventListener('pointerleave', e => { if(e.pointerType==='mouse'){ tip.style.display='none'; clear(); lastI=-1; } });
+  svg.addEventListener('pointerleave', e => { if(e.pointerType==='mouse') reset(); });
+  return {select};
 }
 function drawBars(year){
   // 넓은 막대 + 항목마다 둥근 블록 + 블록 사이 간격, 축·격자 없이 깔끔하게 (값은 터치/마우스로 확인)
@@ -265,7 +279,7 @@ function drawBars(year){
   s += `</svg><div class="tip"></div>`;
   wrap.innerHTML = s;
   const svg = wrap.querySelector('svg'), tip = wrap.querySelector('.tip');
-  bindHover(svg, wrap, tip,
+  const hv = bindHover(svg, wrap, tip,
     x => { const i = Math.floor((x - M.l)/slot); return i>=0 && i<12 ? i : null; },
     i => {
       const k = mk(year, i+1), sm = summary(k);
@@ -275,8 +289,11 @@ function drawBars(year){
       tip.innerHTML = `<b>${label(k)}분</b>` + GROUPS.map(G => `<div class="r"><span><i style="background:var(--${G.k})"></i>${G.n}</span><em>${fmt(sm.g[G.k])}</em></div>`).join('');
       return true;
     },
-    () => svg.querySelectorAll('.bar').forEach(b => b.classList.remove('dim'))
+    () => svg.querySelectorAll('.bar').forEach(b => b.classList.remove('dim')),
+    i => { const sm = summary(mk(year, i+1)); return sm ? {x: M.l + slot*i + slot/2, y: Y(sm.total)} : null; }
   );
+  // 히어로에서 선택한 달이 이 연도면 미리 선택해 툴팁 표시
+  if(cur && pk(cur).y === year) hv.select(pk(cur).m - 1);
   $('#legend').innerHTML = GROUPS.map(G => `<span><i style="background:var(--${G.k})"></i>${G.n}</span>`).join('');
   const ks = monthKeys().filter(k => pk(k).y===year), sum = ks.reduce((a,k)=>a+summary(k).total,0);
   const hy = ks.length ? ks.reduce((a,k)=>{ const t=summary(k).total; return t>a.t?{k,t}:a; },{t:-1}) : null;
@@ -317,7 +334,7 @@ function drawLines(o){
   wrap.innerHTML = s;
   const svg = wrap.querySelector('svg'), tip = wrap.querySelector('.tip'), xh = svg.querySelector('[data-xh]');
   const pickI = x => { const i = Math.round((x - M.l - 6)/((pw-12)/11)); return i>=0 && i<12 ? i : null; };
-  bindHover(svg, wrap, tip, pickI,
+  const hv = bindHover(svg, wrap, tip, pickI,
     i => {
       const rows = data.slice().reverse().filter(d => d.v[i]!=null);
       svg.querySelectorAll('.ring').forEach(p => p.classList.toggle('on', Number(p.dataset.i)===i));
@@ -330,8 +347,10 @@ function drawLines(o){
       tip.innerHTML = `<div class="thead"><b>${i+1}월분</b>${badge}</div>` + rows.map(d => `<div class="r"><span><i style="background:${yearColor(d.y)}"></i>${d.y}년</span><em>${fmt(d.v[i])}원</em></div>`).join('');
       return true;
     },
-    () => { xh.setAttribute('visibility', 'hidden'); svg.querySelectorAll('.ring.on').forEach(p => p.classList.remove('on')); }
+    () => { xh.setAttribute('visibility', 'hidden'); svg.querySelectorAll('.ring.on').forEach(p => p.classList.remove('on')); },
+    i => { const vs = data.map(d => d.v[i]).filter(v => v != null); return vs.length ? {x: X(i), y: Math.min(...vs.map(Y))} : null; }
   );
+  if(cur) hv.select(pk(cur).m - 1);   // 히어로에서 선택한 달 미리 표시
   if(o.legend) o.legend.innerHTML = ys.slice().reverse().map(y => `<span><i style="background:${yearColor(y)}"></i>${y}년</span>`).join('');
 }
 
