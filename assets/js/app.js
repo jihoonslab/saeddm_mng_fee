@@ -472,7 +472,7 @@ function renderAnalysis(){
   const {y, m} = pk(k);
   const ai = saved && saved.ai ? saved.ai : null, st = aiAnaState[k] || {};
   const sub = ai ? `${y}년 1~${m}월분 기준 · Gemini(${esc(ai.model || '')}) 작성 · ${when(ai.at)}` : saved ? `${y}년 1~${m}월분 기준 · ${when(saved.at)} 저장 · AI 분석 없음` : a ? `${y}년 1~${m}월분 기준 · 즉석 계산 (저장 안 됨)` : '';
-  const aiNote = st.busy ? '<div class="ainote busy"><span class="spin"></span>Gemini가 종합 분석을 작성하고 있습니다… (10초 내외)</div>'
+  const aiNote = st.busy ? `<div class="ainote busy"><span class="spin"></span>${esc(st.msg || 'Gemini가 종합 분석을 작성하고 있습니다… (10초 내외)')}</div>`
     : st.error ? `<div class="ainote err">${esc(st.error)}</div>`
     : a && !ai && !VIEW ? '<div class="ainote">아직 Gemini 분석이 없습니다. 아래 수치는 앱이 계산한 내용입니다. ‘AI로 분석’을 누르면 요약·원인·전망·제안을 작성합니다.</div>' : '';
   const histHTML = hist.length ? `<div class="ahist"><span class="sub">저장된 분석</span>${hist.map(x => `<button class="achip ${x === k ? 'on' : ''}" data-ak="${x}">${String(pk(x).y).slice(2)}.${pk(x).m}월</button>`).join('')}</div>` : '';
@@ -743,36 +743,62 @@ async function geminiFetch(path, key, body, signal){
       body: body ? JSON.stringify(body) : undefined, signal
     });
   } catch(e){
-    throw new Error(e.name === 'AbortError' ? '응답 시간이 초과되었습니다. 다시 시도하세요.' : 'Gemini에 연결하지 못했습니다. 인터넷 연결을 확인하세요.');
+    const err = new Error(e.name === 'AbortError' ? '응답 시간이 초과되었습니다. 다시 시도하세요.' : 'Gemini에 연결하지 못했습니다. 인터넷 연결을 확인하세요.');
+    err.retry = e.name !== 'AbortError'; throw err;
   }
   const j = await res.json().catch(() => ({}));
   if(!res.ok){
     const m = (j.error && j.error.message) || res.statusText || String(res.status);
     if((res.status === 400 || res.status === 403) && /api key|API_KEY|permission/i.test(m)) throw new Error('API 키가 올바르지 않습니다. 설정을 확인하세요.');
-    if(res.status === 429) throw new Error('Gemini 사용 한도를 넘었습니다. 잠시 후 다시 시도하세요.');
+    if(res.status === 429){ const e = new Error('Gemini 사용 한도를 넘었습니다. 잠시 후 다시 시도하세요.'); e.retry = true; e.status = 429; throw e; }
     if(res.status === 404 || (res.status === 400 && /model/i.test(m) && /not found|not supported|unsupported|deprecated|no longer/i.test(m))){ const e = new Error('선택한 모델을 사용할 수 없습니다. 설정에서 모델을 다시 선택하세요.'); e.code = 'model'; throw e; }
-    if(res.status >= 500) throw new Error('Gemini 서버가 혼잡합니다. 잠시 후 다시 시도하세요.');
+    if(res.status >= 500){ const e = new Error(`Gemini 서버가 혼잡합니다. 잠시 후 다시 시도하세요. (${res.status}${m ? ': ' + String(m).slice(0, 60) : ''})`); e.retry = true; e.status = res.status; throw e; }
     throw new Error('Gemini 오류: ' + m);
   }
   return j;
 }
-async function geminiRecognize(dataUrl, c){
-  const model = (c.model || DEFAULT_MODEL).replace(/^models\//, '');
+// 서버 혼잡(5xx)·일시적 한도(429)·연결 끊김은 잠시 기다렸다 다시 시도하고,
+// 그래도 안 되면 다른 Flash 모델로 한 번 더 시도합니다.
+const sleepMs = ms => new Promise(r => setTimeout(r, ms));
+async function geminiGenerate(c, body, onStatus){
+  const primary = (c.model || DEFAULT_MODEL).replace(/^models\//, '');
+  let lastErr = null;
+  const tryModel = async (model, waits) => {
+    for(let i = 0; i < waits.length; i++){
+      if(waits[i]){ onStatus && onStatus(`Gemini 서버가 혼잡해 다시 시도하는 중… (${i + 1}/${waits.length})`); await sleepMs(waits[i]); }
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 120000);
+      try { return await geminiFetch(`models/${encodeURIComponent(model)}:generateContent`, c.key, body, ctl.signal); }
+      catch(e){ lastErr = e; if(!e.retry) throw e; }
+      finally { clearTimeout(to); }
+    }
+    return null;
+  };
+  let j = await tryModel(primary, [0, 2500, 6000]);
+  if(j) return {j, model: primary};
+  let list = c.models;
+  if(!list || !list.length){ try { list = await listModels(c.key); } catch(e){ list = []; } }
+  const alts = list.filter(m => m.id !== primary && /flash/.test(m.id));
+  const alt = alts.length ? pickDefaultModel(alts, null) : null;
+  if(alt){
+    onStatus && onStatus(`${primary} 모델이 혼잡해 ${alt} 모델로 시도하는 중…`);
+    j = await tryModel(alt, [0, 3000]);
+    if(j) return {j, model: alt};
+  }
+  throw lastErr || new Error('Gemini 서버가 혼잡합니다. 잠시 후 다시 시도하세요.');
+}
+async function geminiRecognize(dataUrl, c, onStatus){
   const comma = dataUrl.indexOf(',');
   const mime = dataUrl.slice(5, dataUrl.indexOf(';')) || 'image/jpeg';
   const body = {
     contents: [{role:'user', parts:[{inline_data:{mime_type:mime, data:dataUrl.slice(comma+1)}}, {text: aiPrompt()}]}],
     generationConfig: {temperature:0, responseMimeType:'application/json', responseSchema: AI_SCHEMA}
   };
-  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 120000);
-  try {
-    const j = await geminiFetch(`models/${encodeURIComponent(model)}:generateContent`, c.key, body, ctl.signal);
-    const cand = j.candidates && j.candidates[0];
-    const text = cand && cand.content ? (cand.content.parts || []).map(p => p.text || '').join('') : '';
-    if(!text) throw new Error('인식 결과가 비어 있습니다' + (j.promptFeedback && j.promptFeedback.blockReason ? ` (${j.promptFeedback.blockReason})` : ''));
-    try { return JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')); }
-    catch(e){ throw new Error('인식 결과를 해석하지 못했습니다. 다시 시도하세요.'); }
-  } finally { clearTimeout(to); }
+  const {j} = await geminiGenerate(c, body, onStatus);
+  const cand = j.candidates && j.candidates[0];
+  const text = cand && cand.content ? (cand.content.parts || []).map(p => p.text || '').join('') : '';
+  if(!text) throw new Error('인식 결과가 비어 있습니다' + (j.promptFeedback && j.promptFeedback.blockReason ? ` (${j.promptFeedback.blockReason})` : ''));
+  try { return JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')); }
+  catch(e){ throw new Error('인식 결과를 해석하지 못했습니다. 다시 시도하세요.'); }
 }
 async function listModels(key){
   const j = await geminiFetch('models?pageSize=200', key);
@@ -819,7 +845,7 @@ async function runAI(){
   updateAIBtn(true); msg.className = 'sub'; msg.textContent = 'Gemini가 영수증을 읽고 있습니다…';
   try {
     let r;
-    try { r = await geminiRecognize(ED.img, c); }
+    try { r = await geminiRecognize(ED.img, c, t => { if(ED === my){ msg.className = 'sub'; msg.textContent = t; } }); }
     catch(e){
       if(e.code !== 'model') throw e;
       // 모델이 없거나 종료된 경우: 사용 가능한 모델을 받아 자동으로 바꾼 뒤 한 번 더 시도
@@ -832,7 +858,7 @@ async function runAI(){
       if(window.Sync && Sync.ready()) Sync.pushAIConfig({key: c.key, model: next}).catch(() => {});
       if(ED !== my) return;
       msg.textContent = `${next} 모델로 영수증을 읽고 있습니다…`;
-      r = await geminiRecognize(ED.img, c);
+      r = await geminiRecognize(ED.img, c, t => { if(ED === my){ msg.className = 'sub'; msg.textContent = t; } });
       toast(`AI 모델을 ${next}(으)로 바꿨습니다`);
     }
     if(ED !== my) return;
@@ -973,8 +999,7 @@ function analysisFacts(a){
     최근24개월_영역별: recent,
   };
 }
-async function geminiAnalyze(a, c){
-  const model = (c.model || DEFAULT_MODEL).replace(/^models\//, '');
+async function geminiAnalyze(a, c, onStatus){
   const prompt = `당신은 아파트 관리비를 분석해 주는 가계 재무 도우미입니다. 아래 JSON은 앱이 정확히 계산한 우리 집 관리비 수치입니다(단위: 원).
 작성 규칙:
 - 숫자는 반드시 JSON에 있는 값만 그대로 인용하고, 새로 더하거나 비율을 계산하지 마세요. 금액은 "123,456원", 비율은 "+8.1%" 형식.
@@ -990,17 +1015,16 @@ async function geminiAnalyze(a, c){
 ${JSON.stringify(analysisFacts(a))}`;
   const body = {contents: [{role: 'user', parts: [{text: prompt}]}],
     generationConfig: {temperature: 0.4, responseMimeType: 'application/json', responseSchema: AI_ANALYSIS_SCHEMA}};
-  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 120000);
-  try {
-    const j = await geminiFetch(`models/${encodeURIComponent(model)}:generateContent`, c.key, body, ctl.signal);
+  {
+    const {j, model: used} = await geminiGenerate(c, body, onStatus);
     const cand = j.candidates && j.candidates[0];
     const text = cand && cand.content ? (cand.content.parts || []).map(p => p.text || '').join('') : '';
     if(!text) throw new Error('AI 분석 결과가 비어 있습니다');
     let o; try { o = JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')); } catch(e){ throw new Error('AI 분석 결과를 해석하지 못했습니다'); }
     const clean = v => (Array.isArray(v) ? v : []).map(x => String(x).trim()).filter(Boolean).slice(0, 6);
     if(!o || !String(o.summary || '').trim()) throw new Error('AI 분석 결과가 비어 있습니다');
-    return {summary: String(o.summary).trim(), causes: clean(o.causes), outlook: clean(o.outlook), tips: clean(o.tips), checks: clean(o.checks), model};
-  } finally { clearTimeout(to); }
+    return {summary: String(o.summary).trim(), causes: clean(o.causes), outlook: clean(o.outlook), tips: clean(o.tips), checks: clean(o.checks), model: used};
+  }
 }
 // 기준 월의 AI 분석 실행 (저장 시 자동, 또는 편집자 버튼)
 async function runAIAnalysis(k, opts = {}){
@@ -1015,7 +1039,7 @@ async function runAIAnalysis(k, opts = {}){
   if(!prev){ S.analyses = S.analyses || {}; S.analyses[k] = {at: Date.now(), d}; save(); }
   aiAnaState[k] = {busy: true}; renderAnalysis();
   try {
-    const ai = await geminiAnalyze(d, c);
+    const ai = await geminiAnalyze(d, c, t => { aiAnaState[k] = {busy: true, msg: t}; renderAnalysis(); });
     const now = Date.now();
     // at을 갱신해야 다른 기기의 이전 분석보다 우선함
     S.analyses = S.analyses || {};
