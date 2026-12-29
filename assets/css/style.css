@@ -134,7 +134,7 @@ input,select,textarea{font:inherit;color:inherit}
 /* hero */
 .hero{--hink:#ffffff;--hink2:rgba(255,255,255,.78);--htile:rgba(255,255,255,.13);--hline:rgba(255,255,255,.2);
   background:#0f1c3c;color:var(--hink);
-  border-radius:26px;padding:22px 22px 18px;box-shadow:0 14px 34px rgba(18,40,110,.32);margin-bottom:18px;position:relative;overflow:hidden;isolation:isolate}
+  border-radius:26px;padding:22px 22px 18px;box-shadow:0 14px 34px rgba(18,40,110,.32);margin-bottom:14px;position:relative;overflow:hidden;isolation:isolate}
 /* 물결 배경 (인라인 SVG) */
 .hero-bg{position:absolute!important;inset:0;width:100%;height:100%;z-index:0!important;pointer-events:none;display:block}
 @media (prefers-color-scheme:dark){
@@ -165,9 +165,9 @@ input,select,textarea{font:inherit;color:inherit}
 .htile .v{font-size:19px;font-weight:800;letter-spacing:-.4px;margin-top:4px;white-space:nowrap}
 .htile .v small{font-size:12px;font-weight:600;color:var(--hink2);margin-left:1px}
 @media (max-width:560px){ .htiles{grid-template-columns:repeat(2,minmax(0,1fr))} }
-.hero-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:12px}
-.hero-actions .btn{background:transparent;color:var(--hink);box-shadow:inset 0 0 0 1px var(--hline);padding:6px 11px;font-size:12.5px}
-.hero-actions .btn:hover{background:rgba(255,255,255,.14)}
+/* 히어로 아래 등록·수정 버튼 줄 */
+.actbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:-4px 0 14px}
+.actbar .btn[hidden]{display:none}
 /* main layout */
 .main{display:grid;gap:18px}
 @media (min-width:1024px){
@@ -292,7 +292,7 @@ a{color:var(--accent)}
 .sync-chip[data-state="busy"] i{background:var(--elec);animation:pulse 1s infinite}
 .sync-chip[data-state="err"]{color:var(--up)}
 .sync-chip[data-state="warn"] i{background:var(--elec)}
-body.view-only #btnAdd,body.view-only #heroEdit,body.view-only .menu [data-act="reset"],body.view-only .menu [data-act="import"],body.view-only .menu [data-act="syncnow"]{display:none}
+body.view-only .actbar,body.view-only .menu [data-act="reset"],body.view-only .menu [data-act="import"],body.view-only .menu [data-act="syncnow"]{display:none}
 body.view-only #appTitle{cursor:default}
 body.view-only [data-role="editor"]{display:none!important}
 body:not(.view-only) [data-role="viewer"]{display:none!important}
@@ -312,6 +312,5 @@ body:not(.view-only) [data-role="viewer"]{display:none!important}
   .hero-sub{font-size:13px;gap:4px 10px}
   .hero-sub .d small{font-size:12px}
   .card{padding:15px}
-  .top .btn.primary .lbl-long{display:none}
   .brand small{display:none}
 }

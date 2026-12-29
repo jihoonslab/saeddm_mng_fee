@@ -153,7 +153,7 @@ const HERO_BG = `<svg class="hero-bg" viewBox="0 0 1200 520" preserveAspectRatio
 </svg>`;
 function renderHero(){
   const el = $('#hero'), keys = monthKeys();
-  if(!keys.length){ el.innerHTML = HERO_BG + `<div class="hero-label">관리비 합계</div><div class="hero-total"><span class="num">0</span><span class="won">원</span></div><div class="hero-meta">오른쪽 위 ‘영수증 등록’으로 시작하세요.</div>`; return; }
+  if(!keys.length){ $('#btnEdit').hidden = true; el.innerHTML = HERO_BG + `<div class="hero-label">관리비 합계</div><div class="hero-total"><span class="num">0</span><span class="won">원</span></div><div class="hero-meta">오른쪽 위 ‘영수증 등록’으로 시작하세요.</div>`; return; }
   const idx = keys.indexOf(cur), latest = keys[keys.length-1];
   const sm = summary(cur), pm = summary(shift(cur,-1)), ym = summary(shift(cur,-12));
   const {y,m} = pk(cur);
@@ -172,14 +172,10 @@ function renderHero(){
       <span>전월 대비 ${deltaHTML(sm.total, pm&&pm.total)}</span>
       <span>전년 대비 ${deltaHTML(sm.total, ym&&ym.total)}</span>
     </div>
-    <div class="htiles">${tiles}</div>
-    <div class="hero-actions">
-      ${S.months[cur].img ? '<button class="btn sm" id="heroImg">영수증 보기</button>' : ''}
-      <button class="btn sm" id="heroEdit">이 달 수정</button>
-    </div>`;
+    <div class="htiles">${tiles}</div>`;
   el.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { const k = keys[idx + Number(b.dataset.nav)]; if(k) setCur(k); });
-  $('#heroEdit').onclick = () => openEditor(cur);
-  const hi = $('#heroImg'); if(hi) hi.onclick = async () => { hi.disabled = true; const d = await getImage(cur); hi.disabled = false; d ? openViewer(d) : toast('이미지를 찾을 수 없습니다'); };
+  $('#btnEdit').hidden = false;
+  $('#btnEdit').title = `${label(cur)}분 수정`;
 }
 
 /* ---------- status table ---------- */
@@ -809,6 +805,7 @@ $('#viewer').addEventListener('click', e => {
 
 /* ---------- wiring ---------- */
 $('#btnAdd').onclick = () => { if(!VIEW) openEditor(null); };
+$('#btnEdit').onclick = () => { if(!VIEW && cur && S.months[cur]) openEditor(cur); };
 $('#editor').addEventListener('click', e => { if(e.target.id === 'editor' || e.target.closest('[data-close]')) closeEditor(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if($('#aiSet').classList.contains('open')) closeAISettings(); else if($('#viewer').classList.contains('open')) $('#viewer').classList.remove('open'); else if(ED) closeEditor(); } });
 $('#edYear').onchange = $('#edMonth').onchange = edMonthChanged;
