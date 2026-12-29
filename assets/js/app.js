@@ -342,20 +342,13 @@ function drawLines(o){
     },
     () => { xh.setAttribute('x1',-50); xh.setAttribute('x2',-50); svg.querySelectorAll('.ring.on').forEach(p => p.classList.remove('on')); }
   );
-  if(o.pick) svg.addEventListener('click', e => {
-    const r = svg.getBoundingClientRect(), sx = r.width ? svg.viewBox.baseVal.width / r.width : 1, sy = r.height ? svg.viewBox.baseVal.height / r.height : 1;
-    const i = pickI((e.clientX - r.left) * sx), py = (e.clientY - r.top) * sy;
-    if(i == null) return;
-    const c = data.filter(d => d.v[i]!=null).sort((a,b) => Math.abs(Y(a.v[i])-py) - Math.abs(Y(b.v[i])-py))[0];
-    if(c && Math.abs(Y(c.v[i]) - py) < 28){ setCur(mk(c.y, i+1)); window.scrollTo({top:0, behavior:'smooth'}); }
-  });
   if(o.legend) o.legend.innerHTML = ys.slice().reverse().map(y => `<span><i style="background:${yearColor(y)}"></i>${y}년</span>`).join('');
 }
 
 /* ---------- year compare (area) ---------- */
 function renderCompare(){
   if(!monthKeys().length){ $('#cmpChart').innerHTML = '<p class="sub">등록된 내역이 없습니다.</p>'; $('#cmpLegend').innerHTML = ''; return; }
-  drawLines({wrap: $('#cmpChart'), legend: $('#cmpLegend'), area: true, labels: true, pick: true});
+  drawLines({wrap: $('#cmpChart'), legend: $('#cmpLegend')});
 }
 
 function setCur(k){ cur = k; tab = pk(k).y; renderAll(); }
