@@ -1082,6 +1082,21 @@ $('#viewer').addEventListener('click', e => {
 /* ---------- wiring ---------- */
 $('#btnAdd').onclick = () => { if(!VIEW) openEditor(null); };
 $('#btnEdit').onclick = () => { if(!VIEW && cur && S.months[cur]) openEditor(cur); };
+$('#btnXlsx').onclick = async () => {
+  if(!window.XlsxExport || !monthKeys().length) return toast('내보낼 데이터가 없습니다');
+  try {
+    const {blob, filename, months} = XlsxExport.build(S, groupOf);
+    const file = new File([blob], filename, {type: blob.type});
+    // 아이폰 홈 화면 앱은 일반 다운로드가 잘 안 되어 공유 시트(파일에 저장)로 전달
+    if(isStandalone() && navigator.canShare && navigator.canShare({files: [file]})){
+      try { await navigator.share({files: [file], title: filename}); return; } catch(e){ if(e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast(`엑셀 파일을 내려받았습니다 (${months}개월)`);
+  } catch(e){ toast('엑셀 파일을 만들지 못했습니다: ' + e.message); }
+};
 $('#editor').addEventListener('click', e => { if(e.target.id === 'editor' || e.target.closest('[data-close]')) closeEditor(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if($('#aiSet').classList.contains('open')) closeAISettings(); else if($('#viewer').classList.contains('open')) $('#viewer').classList.remove('open'); else if(ED) closeEditor(); } });
 $('#edYear').onchange = $('#edMonth').onchange = edMonthChanged;

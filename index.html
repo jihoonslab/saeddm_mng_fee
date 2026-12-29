@@ -18,9 +18,9 @@
 <meta name="apple-mobile-web-app-title" content="관리비">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="application-name" content="관리비">
-<meta name="app-version" content="20261230a">
+<meta name="app-version" content="20261230b">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="assets/css/style.css?v=20261230a">
+<link rel="stylesheet" href="assets/css/style.css?v=20261230b">
 </head>
 <body>
 <div class="app">
@@ -53,6 +53,7 @@
 
   <section class="hero" id="hero" aria-live="polite"></section>
   <div class="actbar" data-role-edit>
+    <button class="btn" id="btnXlsx" title="초기 데이터 표와 같은 형식의 엑셀 파일로 내려받기">📥 엑셀 다운로드</button>
     <button class="btn" id="btnEdit" hidden>✏️ 수정</button>
     <button class="btn primary" id="btnAdd"><span aria-hidden="true">＋</span> 영수증 등록</button>
   </div>
@@ -211,8 +212,9 @@
 <div class="viewer" id="viewer"><button class="close" aria-label="닫기">✕</button><img id="viewerImg" alt="영수증 이미지"></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="assets/js/seed.js?v=20261230a"></script>
-<script src="assets/js/app.js?v=20261230a"></script>
-<script src="assets/js/sync.js?v=20261230a"></script>
+<script src="assets/js/seed.js?v=20261230b"></script>
+<script src="assets/js/xlsx.js?v=20261230b"></script>
+<script src="assets/js/app.js?v=20261230b"></script>
+<script src="assets/js/sync.js?v=20261230b"></script>
 </body>
 </html>
