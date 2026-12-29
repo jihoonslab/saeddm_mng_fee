@@ -166,8 +166,8 @@ input,select,textarea{font:inherit;color:inherit}
 /* 히어로 아래 등록·수정 버튼 줄 */
 .actbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:-4px 0 14px}
 .act-btn{border:0;background:transparent;color:var(--text2);box-shadow:inset 0 0 0 1px var(--line);border-radius:999px;padding:7px 16px;font-size:13.5px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;transition:background .15s,color .15s,box-shadow .15s}
-.act-btn{--ab-bg:#e6edff;--ab-line:#b7c8f7;--ab-ink:#3552c4}
-@media (prefers-color-scheme:dark){.act-btn{--ab-bg:rgba(125,152,255,.16);--ab-line:rgba(150,172,255,.45);--ab-ink:#bccbff}}
+.act-btn{--ab-bg:#efe8ff;--ab-line:#cdbcf5;--ab-ink:#6a45c2}
+@media (prefers-color-scheme:dark){.act-btn{--ab-bg:rgba(165,130,255,.17);--ab-line:rgba(185,160,255,.45);--ab-ink:#d4c4ff}}
 .act-btn:hover{background:var(--ab-bg);color:var(--ab-ink);box-shadow:inset 0 0 0 1px var(--ab-line)}
 .act-btn:active{transform:translateY(1px)}
 .act-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
