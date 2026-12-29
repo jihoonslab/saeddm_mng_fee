@@ -1,10 +1,10 @@
 {
  "app": "aptfee",
  "v": 1,
- "updated": 1798518643908,
+ "updated": 1798524195903,
  "state": {
-  "title": "우리집 아파트 관리비",
-  "titleUpdated": 0,
+  "title": "아파트 관리비",
+  "titleUpdated": 1798523734390,
   "items": [
    {
     "name": "일반관리비",
