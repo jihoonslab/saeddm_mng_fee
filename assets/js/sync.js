@@ -157,7 +157,10 @@ const Sync = (() => {
       }
       await syncImages();
       lastOk = Date.now();
-      status('ok', `동기화됨 ${hhmm(lastOk)}`);
+      let pubErr = null;
+      try { await publish(); } catch(e){ pubErr = e.message; console.warn('[sync:public]', e); }
+      if(pubErr) status('warn', `동기화됨 ${hhmm(lastOk)} · 공개 보기 갱신 실패`, pubErr);
+      else status('ok', `동기화됨 ${hhmm(lastOk)}`);
     } catch(e){
       applying = false;
       status('err', '동기화 오류', e.message);
@@ -176,7 +179,43 @@ const Sync = (() => {
     timer = setTimeout(run, 1500);
   }
 
+  /* ---------- public read-only snapshot ---------- */
+  const PUB_PATH = 'data/latest.json';
+  function defaultPub(){
+    const h = location.hostname.match(/^([\w-]+)\.github\.io$/i), seg = location.pathname.split('/').filter(Boolean)[0];
+    return h && seg && !/\.html?$/.test(seg) ? `${h[1]}/${seg}` : 'jihoonslab/saeddm_mng_fee';
+  }
+  const pubRepo = c => c.pub === '' ? null : (c.pub || defaultPub());
+  function snapshot(st){
+    const months = {};
+    Object.keys(st.months).sort().forEach(k => { const m = st.months[k]; months[k] = {vals: m.vals, ...(m.receipt ? {receipt: m.receipt} : {}), ...(m.updated ? {updated: m.updated} : {})}; });
+    return {title: st.title, titleUpdated: st.titleUpdated || 0, items: st.items.map(i => ({name: i.name, group: i.group})), months, deleted: st.deleted || {}};
+  }
+  async function publish(){
+    const c = cfg(), repo = pubRepo(c);
+    if(!repo) return 'off';
+    const pc = {...c, repo}, url = contents(PUB_PATH, pc);
+    const hint = ` 토큰에 ${repo} 저장소의 Contents 쓰기 권한을 추가하세요.`;
+    const res = await req(url, {}, pc);
+    let sha = null, curState = null;
+    if(res.ok){ const j = await res.json(); sha = j.sha; try { curState = JSON.parse(b64dec(j.content || '')).state; } catch(e){} }
+    else if(res.status !== 404) throw new Error((await errMsg(res, '공개 데이터를 읽지 못했습니다')) + hint);
+    const snap = snapshot(S);
+    if(curState && same(curState, snap)) return 'same';
+    const body = {message: `공개 보기 데이터 갱신 (${new Date().toLocaleString('ko-KR')})`, content: b64enc(JSON.stringify({app: 'aptfee', v: 1, updated: Date.now(), state: snap}, null, 1))};
+    if(sha) body.sha = sha;
+    const r2 = await req(url, {method: 'PUT', body}, pc);
+    if(r2.status === 409) return 'later';
+    if(!r2.ok) throw new Error((r2.status === 404 || r2.status === 403 ? '공개 보기 저장소에 쓸 권한이 없습니다.' : await errMsg(r2, '공개 데이터를 올리지 못했습니다')) + hint);
+    return 'updated';
+  }
+
   /* ---------- settings UI ---------- */
+  async function testPub(c){
+    const res = await req(`${API}/repos/${c.repo}`, {}, c);
+    const j = res.ok ? await res.json() : null;
+    if(!j || (j.permissions && j.permissions.push === false)) throw new Error(`공개 보기 저장소(${c.repo})에 쓸 권한이 없습니다. 토큰에 이 저장소의 Contents 쓰기 권한을 추가하거나, ‘공개 보기’를 끄세요.`);
+  }
   async function test(c){
     const res = await req(`${API}/repos/${c.repo}`, {}, c);
     if(res.status === 404) throw new Error('저장소를 찾을 수 없거나 토큰에 이 저장소 권한이 없습니다.');
@@ -191,6 +230,7 @@ const Sync = (() => {
     $('#syRepo').value = c.repo || 'jihoonslab/saeddm_mng_fee_data';
     $('#syToken').value = c.token || ''; $('#syToken').type = 'password'; $('#syTokenShow').textContent = '보기';
     $('#syMsg').className = 'hint'; $('#syMsg').textContent = c.token ? (lastOk ? `마지막 동기화 ${hhmm(lastOk)}` : '') : '';
+    $('#syPubOn').checked = c.pub !== ''; $('#syPub').value = c.pub || defaultPub(); $('#syPub').disabled = c.pub === '';
     $('#syncSet').classList.add('open');
   }
   const close = () => $('#syncSet').classList.remove('open');
@@ -203,19 +243,24 @@ const Sync = (() => {
       if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){ m.className = 'hint warn'; m.textContent = '저장소는 "계정/저장소이름" 형식으로 입력하세요.'; return; }
       if(!token){ m.className = 'hint warn'; m.textContent = 'GitHub 토큰을 입력하세요.'; return; }
       m.className = 'hint'; m.textContent = '저장소와 권한을 확인하는 중…';
-      try { await test({repo, token}); }
+      const pubOn = $('#syPubOn').checked;
+      const pub = pubOn ? $('#syPub').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$|\/$/g, '') : '';
+      if(pubOn && !/^[\w.-]+\/[\w.-]+$/.test(pub)){ m.className = 'hint warn'; m.textContent = '공개 보기 저장소는 "계정/저장소이름" 형식으로 입력하세요.'; return; }
+      try { await test({repo, token}); if(pubOn) await testPub({repo: pub, token}); }
       catch(e){ m.className = 'hint warn'; m.textContent = e.message; return; }
-      localStorage.setItem(CK, JSON.stringify({repo, token}));
+      localStorage.setItem(CK, JSON.stringify({repo, token, pub}));
       m.textContent = '연결됨 · 데이터를 맞추는 중…';
       const r = await run();
       if(r && r.error){ m.className = 'hint warn'; m.textContent = r.error; return; }
       close(); toast('동기화를 켰습니다. 다른 기기에서도 같은 저장소와 토큰을 입력하세요.');
+      if(document.body.classList.contains('view-only')) setTimeout(() => location.reload(), 800);
     };
     $('#syOff').onclick = () => {
       if(!confirm('이 기기의 동기화를 끌까요? (저장소의 데이터와 이 기기의 기록은 그대로 남습니다)')) return;
       localStorage.removeItem(CK); status('off', ''); close(); toast('이 기기의 동기화를 껐습니다');
     };
     $('#syncChip').onclick = () => run();
+    $('#syPubOn').onchange = e => { $('#syPub').disabled = !e.target.checked; };
     document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && ready() && Date.now() - lastOk > 30000) run(); });
     window.addEventListener('online', () => { if(ready()) run(); });
   }

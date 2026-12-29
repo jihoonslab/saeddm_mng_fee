@@ -31,13 +31,14 @@
 - **폰·PC 동기화**: 비공개 GitHub 저장소에 데이터를 저장해 여러 기기에서 같은 기록을 봅니다.
   1. 데이터용 **비공개** 저장소를 준비합니다 (예: `saeddm_mng_fee_data`).
   2. [Fine-grained token](https://github.com/settings/personal-access-tokens/new)을 만듭니다.
-     - Repository access: **Only select repositories** → 데이터 저장소 하나만
+     - Repository access: **Only select repositories** → 데이터 저장소 (공개 보기를 쓰면 앱 저장소도 함께 선택)
      - Permissions › Repository permissions › **Contents: Read and write**
   3. 앱 `⋯` 메뉴 › **기기 간 동기화 설정 (GitHub)** 에 저장소(`계정/저장소이름`)와 토큰을 입력 → **연결하고 동기화**.
   4. 다른 기기에서도 같은 저장소·토큰을 한 번 입력합니다.
 - 저장·삭제할 때 자동으로 동기화되고, 앱을 다시 열거나 화면으로 돌아올 때 최신 내용을 받아옵니다. 오른쪽 위 상태 표시를 누르면 바로 동기화합니다.
 - 데이터 저장소 구성: `data/aptfee.json`(관리비 기록), `receipts/YYYY-MM_*.jpg`(영수증 이미지).
 - 같은 달을 두 기기에서 고치면 나중에 저장한 내용이 반영됩니다. 서로 다른 달은 모두 합쳐집니다.
+- **링크로 공유(읽기 전용 공개 보기)**: 동기화할 때 영수증 이미지를 뺀 관리비 금액만 이 앱 저장소의 `data/latest.json`으로 함께 올립니다. 링크를 받은 사람은 토큰 없이 최신 월까지 볼 수 있고, 등록·수정 버튼은 보이지 않습니다. 반영까지 1~2분(GitHub Pages 빌드) 걸리며, 토큰에 앱 저장소(`saeddm_mng_fee`)의 Contents 쓰기 권한도 필요합니다. 동기화 설정에서 끌 수 있습니다.
 - 토큰은 각 브라우저에만 저장됩니다. 동기화를 쓰지 않을 때는 `⋯` 메뉴 › **데이터 백업 / 백업 불러오기**로 옮길 수 있습니다.
 
 ## 파일 구조

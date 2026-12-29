@@ -22,7 +22,7 @@ const man = v => { if(v===0) return '0'; const x = v/10000; return (Math.abs(x)>
 const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 /* ---------- state ---------- */
-let S, MAP = null;
+let S, MAP = null, VIEW = false; // VIEW: 링크로 받은 사람의 보기 전용 모드
 // 다른 상태로 통째로 바꿀 때(초기화·백업 불러오기): 동기화 시 이 기기의 내용이 우선하도록 시각을 갱신
 function replaceState(next){
   const now = Date.now(), old = S || {months:{}};
@@ -49,6 +49,7 @@ function load(){
 }
 function save(){
   MAP = null;
+  if(VIEW) return true; // 보기 전용: 이 기기에 저장하지 않음
   try { localStorage.setItem(LS, JSON.stringify(S)); if(window.Sync) Sync.schedule(); return true; }
   catch(e){ toast('저장 공간에 저장하지 못했습니다: ' + e.message); return false; }
 }
@@ -360,6 +361,7 @@ function renderAll(){
   const keys = monthKeys();
   if(!cur || !S.months[cur]) cur = keys[keys.length-1] || null;
   $('#appTitle').textContent = S.title || '우리집 아파트 관리비';
+  const sub = document.querySelector('.brand small'); if(sub) sub.textContent = VIEW ? '보기 전용 · 최신 등록 자료' : '월별 관리비 기록 · 비교';
   document.title = S.title || '우리집 관리비';
   renderHero(); renderStatus(); renderTabs(); renderChart(); renderCompare();
 }
@@ -775,7 +777,7 @@ $('#viewer').addEventListener('click', e => {
 });
 
 /* ---------- wiring ---------- */
-$('#btnAdd').onclick = () => openEditor(null);
+$('#btnAdd').onclick = () => { if(!VIEW) openEditor(null); };
 $('#editor').addEventListener('click', e => { if(e.target.id === 'editor' || e.target.closest('[data-close]')) closeEditor(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if($('#aiSet').classList.contains('open')) closeAISettings(); else if($('#viewer').classList.contains('open')) $('#viewer').classList.remove('open'); else if(ED) closeEditor(); } });
 $('#edYear').onchange = $('#edMonth').onchange = edMonthChanged;
@@ -836,7 +838,7 @@ $('#edDelete').onclick = async () => {
   delete S.months[k]; tombstone(k); await IDB.del(k);
   if(save()){ closeEditor(); cur = null; renderAll(); toast('삭제했습니다'); }
 };
-$('#appTitle').onclick = () => { const t = prompt('앱 이름', S.title || ''); if(t && t.trim()){ S.title = t.trim(); S.titleUpdated = stamp(); save(); renderAll(); } };
+$('#appTitle').onclick = () => { if(VIEW) return; const t = prompt('앱 이름', S.title || ''); if(t && t.trim()){ S.title = t.trim(); S.titleUpdated = stamp(); save(); renderAll(); } };
 
 /* menu */
 $('#btnMenu').onclick = e => { e.stopPropagation(); $('#menu').classList.toggle('open'); };
@@ -879,4 +881,25 @@ window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() =
 
 S = load();
 renderAll();
+
+/* ---------- 읽기 전용 공개 보기 ----------
+ * 이 기기에 직접 등록한 기록이 없고 동기화도 꺼져 있으면(= 링크로 받은 사람),
+ * 소유자가 공개한 최신 데이터(data/latest.json)를 받아 보기 전용으로 보여줍니다. */
+function isPristine(st){
+  return !Object.values(st.months || {}).some(m => m.updated) && !Object.keys(st.deleted || {}).length && !st.titleUpdated;
+}
+async function loadPublic(){
+  if(location.protocol === 'file:' || (window.Sync && Sync.ready()) || !isPristine(S)) return;
+  try {
+    const r = await fetch('data/latest.json?t=' + Date.now(), {cache: 'no-store'});
+    if(!r.ok) return;
+    const j = await r.json();
+    if(!j || j.app !== 'aptfee' || !j.state || !j.state.months || !Array.isArray(j.state.items)) return;
+    if((window.Sync && Sync.ready()) || !isPristine(S) || ED) return;
+    S = {v: 1, ...j.state}; MAP = null; VIEW = true; cur = null; tab = null;
+    document.body.classList.add('view-only');
+    renderAll();
+  } catch(e){}
+}
+setTimeout(loadPublic, 0);
 lastW = $('#chart').clientWidth;

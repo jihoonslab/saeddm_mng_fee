@@ -217,6 +217,9 @@ a{color:var(--accent)}
 .sync-chip[data-state="ok"] i{background:#3fb37f}
 .sync-chip[data-state="busy"] i{background:var(--elec);animation:pulse 1s infinite}
 .sync-chip[data-state="err"]{color:var(--up)}
+.sync-chip[data-state="warn"] i{background:var(--elec)}
+body.view-only #btnAdd,body.view-only #heroEdit,body.view-only .menu [data-act="reset"],body.view-only .menu [data-act="import"],body.view-only .menu [data-act="syncnow"]{display:none}
+body.view-only #appTitle{cursor:default}
 .sync-chip[data-state="err"] i{background:var(--up)}
 @keyframes pulse{50%{opacity:.3}}
 @media (max-width:480px){.sync-chip{width:40px;padding:0;justify-content:center}.sync-chip span{display:none}}
